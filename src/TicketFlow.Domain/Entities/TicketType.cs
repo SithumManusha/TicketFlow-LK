@@ -95,6 +95,26 @@ public class TicketType
     }
 
     /// <summary>
+    /// The buyer paid: their held seats become sold seats (Held -= qty, Sold += qty).
+    /// Available doesn't change, because the seats were already taken by the hold.
+    /// </summary>
+    public void ConfirmSale(int quantity)
+    {
+        if (quantity <= 0)
+        {
+            throw new InvalidStateException("Quantity to confirm must be at least 1.");
+        }
+
+        if (quantity > Held)
+        {
+            throw new InvalidStateException($"Cannot confirm {quantity} seats: only {Held} are held for {Name}.");
+        }
+
+        Held -= quantity;
+        Sold += quantity;
+    }
+
+    /// <summary>
     /// Give held seats back (order cancelled or hold expired). Held can never go below zero.
     /// </summary>
     public void Release(int quantity)

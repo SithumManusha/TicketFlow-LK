@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Domain.Entities;
 using TicketFlow.Infrastructure.Identity;
+using TicketFlow.Infrastructure.Payments;
 
 namespace TicketFlow.Infrastructure.Persistence;
 
@@ -42,6 +43,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
 
     /// <summary>The "order_items" table.</summary>
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    /// <summary>The "payment_events" table: Stripe webhook events already handled.</summary>
+    public DbSet<PaymentEvent> PaymentEvents => Set<PaymentEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

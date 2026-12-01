@@ -13,6 +13,9 @@ public interface IAuthService
     /// <summary>Creates a new user (Attendee role) and emails a confirmation link. Returns the new user's id.</summary>
     Task<Result<Guid>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Sends a new confirmation email, but only if the account exists and is unconfirmed.</summary>
+    Task ResendConfirmationAsync(string email, CancellationToken cancellationToken = default);
+
     /// <summary>Marks the email as confirmed if the token from the email link is valid.</summary>
     Task<Result<bool>> ConfirmEmailAsync(Guid userId, string encodedToken, CancellationToken cancellationToken = default);
 

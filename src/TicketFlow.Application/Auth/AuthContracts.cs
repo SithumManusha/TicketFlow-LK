@@ -9,6 +9,12 @@ public sealed record RegisterRequest(string Email, string Password, string FullN
 /// <summary>Body of POST /api/auth/login.</summary>
 public sealed record LoginRequest(string Email, string Password);
 
+/// <summary>Body of POST /api/auth/resend-confirmation.</summary>
+public sealed record ResendConfirmationRequest(string Email);
+
+/// <summary>Response of GET /api/auth/me: who the access token belongs to.</summary>
+public sealed record CurrentUserDto(Guid Id, string Email, string Name, IReadOnlyList<string> Roles);
+
 /// <summary>Body of POST /api/auth/refresh and POST /api/auth/logout.</summary>
 public sealed record RefreshTokenRequest(string RefreshToken);
 

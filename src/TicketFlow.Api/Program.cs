@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -62,7 +63,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    // Send/receive enums as text ("Pending") instead of numbers (0).
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -107,11 +110,13 @@ catch (Exception ex)
 
 // Configure the HTTP request pipeline.
 
-// Must be first so it catches exceptions from everything registered after it.
-app.UseExceptionHandler();
-
 // Writes one tidy log line per HTTP request (method, path, status code, duration).
+// Placed BEFORE UseExceptionHandler so it logs the final status code the client
+// receives (e.g. 409 from GlobalExceptionHandler) instead of a generic 500.
 app.UseSerilogRequestLogging();
+
+// Catches exceptions from everything registered after it and runs GlobalExceptionHandler.
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

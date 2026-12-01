@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TicketFlow.Domain.Exceptions;
 
 namespace TicketFlow.Api.Middleware;
 
@@ -22,20 +23,40 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        // Full details (including stack trace) go to the server log only.
-        _logger.LogError(exception, "Unhandled exception for {Method} {Path}",
-            httpContext.Request.Method, httpContext.Request.Path);
+        ProblemDetails problem;
 
-        httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
-
-        // Standard RFC 7807 "problem+json" body the client receives.
-        var problem = new ProblemDetails
+        if (exception is InvalidStateException)
         {
-            Status = StatusCodes.Status500InternalServerError,
-            Title = "An unexpected error occurred.",
-            Detail = "Please try again later.",
-            Instance = httpContext.Request.Path
-        };
+            // A business rule was broken (e.g. approving an already-approved request).
+            // This is the client's mistake, not a server bug: return 409 with the message.
+            _logger.LogWarning("Invalid state for {Method} {Path}: {Message}",
+                httpContext.Request.Method, httpContext.Request.Path, exception.Message);
+
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Conflict",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+        }
+        else
+        {
+            // Full details (including stack trace) go to the server log only.
+            _logger.LogError(exception, "Unhandled exception for {Method} {Path}",
+                httpContext.Request.Method, httpContext.Request.Path);
+
+            // Standard RFC 7807 "problem+json" body the client receives.
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status500InternalServerError,
+                Title = "An unexpected error occurred.",
+                Detail = "Please try again later.",
+                Instance = httpContext.Request.Path
+            };
+        }
+
+        httpContext.Response.StatusCode = problem.Status!.Value;
         problem.Extensions["traceId"] = httpContext.TraceIdentifier;
 
         // Returning true tells ASP.NET Core the exception has been handled.

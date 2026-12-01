@@ -4,7 +4,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
+using TicketFlow.Application.Organizers;
+using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Identity;
+using TicketFlow.Infrastructure.Organizers;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure;
@@ -41,22 +44,34 @@ public static class DependencyInjection
                 // One account per email address
                 options.User.RequireUniqueEmail = true;
 
-                // Email confirmation comes on Day 4
-                options.SignIn.RequireConfirmedEmail = false;
+                // Users must click the link in the confirmation email before logging in
+                // (checked in AuthService.LoginAsync).
+                options.SignIn.RequireConfirmedEmail = true;
 
                 // Lock the account for 5 minutes after 5 wrong passwords
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
             })
             .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<AppDbContext>();
+            .AddEntityFrameworkStores<AppDbContext>()
+            // Token providers create the signed tokens used in email-confirmation
+            // (and later password-reset) links.
+            .AddDefaultTokenProviders();
+
+        // The token providers above sign tokens with ASP.NET Core Data Protection.
+        services.AddDataProtection();
 
         // JWT settings from the "Jwt" config section (Key comes from user-secrets).
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 
+        // SMTP settings from the "Email" config section (Mailpit in development).
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+
         // Our own services. Scoped = one instance per HTTP request.
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IOrganizerService, OrganizerService>();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         return services;
     }

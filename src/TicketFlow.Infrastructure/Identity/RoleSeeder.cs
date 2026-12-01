@@ -66,6 +66,14 @@ public static class RoleSeeder
 
             logger.LogInformation("Created admin user {Email}", adminEmail);
         }
+        else if (!admin.EmailConfirmed)
+        {
+            // Admin created before email confirmation existed: mark it confirmed
+            // so the admin can still log in now that confirmation is required.
+            admin.EmailConfirmed = true;
+            await userManager.UpdateAsync(admin);
+            logger.LogInformation("Marked admin user {Email} as email-confirmed", adminEmail);
+        }
 
         if (!await userManager.IsInRoleAsync(admin, Roles.Admin))
         {

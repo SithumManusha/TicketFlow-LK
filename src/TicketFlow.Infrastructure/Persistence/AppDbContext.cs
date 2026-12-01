@@ -22,6 +22,12 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     /// <summary>The "categories" table.</summary>
     public DbSet<Category> Categories => Set<Category>();
 
+    /// <summary>The "refresh_tokens" table (only hashes are stored).</summary>
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    /// <summary>The "organizer_profiles" table (organizer applications).</summary>
+    public DbSet<OrganizerProfile> OrganizerProfiles => Set<OrganizerProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

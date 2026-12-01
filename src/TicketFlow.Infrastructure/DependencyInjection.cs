@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
+using TicketFlow.Application.Bookings;
+using TicketFlow.Infrastructure.Bookings;
 using TicketFlow.Application.Categories;
 using TicketFlow.Application.Events;
 using TicketFlow.Infrastructure.Categories;
@@ -79,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IOrganizerEventService, OrganizerEventService>();
         services.AddScoped<IEventCatalogService, EventCatalogService>();
+        services.AddScoped<IBookingService, BookingService>();
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

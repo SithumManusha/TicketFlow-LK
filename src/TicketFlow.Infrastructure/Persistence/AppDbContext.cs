@@ -37,6 +37,12 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     /// <summary>The "event_staff" table (gate staff assigned to events).</summary>
     public DbSet<EventStaff> EventStaff => Set<EventStaff>();
 
+    /// <summary>The "orders" table.</summary>
+    public DbSet<Order> Orders => Set<Order>();
+
+    /// <summary>The "order_items" table.</summary>
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

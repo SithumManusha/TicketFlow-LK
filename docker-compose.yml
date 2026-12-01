@@ -1,0 +1,30 @@
+# Local development infrastructure for TicketFlow-LK.
+# Start with:  docker compose up -d     Stop with:  docker compose down
+services:
+  # PostgreSQL database used by the API (via EF Core).
+  db:
+    image: postgres:16
+    container_name: ticketflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ticketflow
+      POSTGRES_USER: ${POSTGRES_USER}          # read from .env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}  # read from .env
+    ports:
+      # host:container. Host port is 5433 because a native PostgreSQL
+      # Windows service already uses 5432 on this machine.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data        # keeps data between restarts
+
+  # Mailpit: a fake SMTP server that catches emails so you can view them in a browser.
+  mailpit:
+    image: axllent/mailpit
+    container_name: ticketflow-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP (the API sends mail here)
+      - "8025:8025"   # Web UI: http://localhost:8025
+
+volumes:
+  pgdata:

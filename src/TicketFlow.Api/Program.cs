@@ -1,6 +1,11 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using Serilog;
 using TicketFlow.Api.Middleware;
 using TicketFlow.Infrastructure;
+using TicketFlow.Infrastructure.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,8 +16,46 @@ builder.Host.UseSerilog((context, loggerConfiguration) =>
 
 // Add services to the container.
 
-// Infrastructure layer: EF Core + PostgreSQL (see TicketFlow.Infrastructure/DependencyInjection.cs).
+// Infrastructure layer: EF Core + PostgreSQL + Identity + JWT token service
+// (see TicketFlow.Infrastructure/DependencyInjection.cs).
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Authentication: every request may carry "Authorization: Bearer <jwt>".
+// The JwtBearer handler checks the token's signature, issuer, audience and expiry.
+var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("The 'Jwt' configuration section is missing.");
+if (string.IsNullOrWhiteSpace(jwtOptions.Key))
+{
+    throw new InvalidOperationException("Jwt:Key is not configured. Set it with dotnet user-secrets.");
+}
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Keep claim names as written in the token (e.g. "sub", "email") instead of
+        // mapping them to long Microsoft URIs.
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
+            // Allow at most 1 minute of clock difference between servers.
+            ClockSkew = TimeSpan.FromMinutes(1),
+            // Tell ASP.NET Core which claims hold the name and roles.
+            NameClaimType = "name",
+            RoleClaimType = JwtTokenService.RoleClaimType
+        };
+    });
+
+// Authorization: decides what an authenticated user may do ([Authorize], roles, policies).
+builder.Services.AddAuthorization();
 
 // Global error handling: ProblemDetails gives a standard JSON error format,
 // and GlobalExceptionHandler turns unhandled exceptions into a safe 500 response.
@@ -22,9 +65,45 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    // Adds the "Authorize" button to Swagger UI: paste a token and every
+    // request from Swagger will send "Authorization: Bearer <token>".
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Paste the accessToken from POST /api/auth/login (without the word Bearer)."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 var app = builder.Build();
+
+// Create the roles and the optional admin user if they don't exist yet.
+// (This does not run migrations: apply them with "dotnet ef database update".)
+try
+{
+    await RoleSeeder.SeedAsync(app.Services);
+}
+catch (Exception ex)
+{
+    // Keep the API running even if the database is not reachable yet.
+    Log.Error(ex, "Role/admin seeding failed. Is the database running and migrated?");
+}
 
 // Configure the HTTP request pipeline.
 
@@ -42,6 +121,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Order matters: first find out WHO the user is, then check WHAT they may do.
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

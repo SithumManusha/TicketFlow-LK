@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TicketFlow.Domain.Exceptions;
 
 namespace TicketFlow.Api.Middleware;
@@ -37,6 +38,21 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Status = StatusCodes.Status409Conflict,
                 Title = "Conflict",
                 Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+        }
+        else if (exception is DbUpdateConcurrencyException)
+        {
+            // Someone else changed the same row (e.g. a ticket type) between our read and
+            // our save, so the xmin concurrency check failed. The client should reload and retry.
+            _logger.LogWarning("Concurrency conflict for {Method} {Path}",
+                httpContext.Request.Method, httpContext.Request.Path);
+
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Conflict",
+                Detail = "This item was changed by someone else. Please reload and try again.",
                 Instance = httpContext.Request.Path
             };
         }

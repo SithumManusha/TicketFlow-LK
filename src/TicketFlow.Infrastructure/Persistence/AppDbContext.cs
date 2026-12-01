@@ -28,6 +28,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     /// <summary>The "organizer_profiles" table (organizer applications).</summary>
     public DbSet<OrganizerProfile> OrganizerProfiles => Set<OrganizerProfile>();
 
+    /// <summary>The "events" table.</summary>
+    public DbSet<Event> Events => Set<Event>();
+
+    /// <summary>The "ticket_types" table.</summary>
+    public DbSet<TicketType> TicketTypes => Set<TicketType>();
+
+    /// <summary>The "event_staff" table (gate staff assigned to events).</summary>
+    public DbSet<EventStaff> EventStaff => Set<EventStaff>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

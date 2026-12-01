@@ -5,7 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
 using TicketFlow.Application.Categories;
+using TicketFlow.Application.Events;
 using TicketFlow.Infrastructure.Categories;
+using TicketFlow.Infrastructure.Events;
 using TicketFlow.Application.Organizers;
 using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Identity;
@@ -74,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IOrganizerService, OrganizerService>();
         services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<IOrganizerEventService, OrganizerEventService>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         return services;

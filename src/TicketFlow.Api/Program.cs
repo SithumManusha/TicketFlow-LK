@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using TicketFlow.Api.Middleware;
+using TicketFlow.Application;
 using TicketFlow.Infrastructure;
 using TicketFlow.Infrastructure.Identity;
 
@@ -16,6 +17,9 @@ builder.Host.UseSerilog((context, loggerConfiguration) =>
     loggerConfiguration.ReadFrom.Configuration(context.Configuration));
 
 // Add services to the container.
+
+// Application layer: FluentValidation validators (see TicketFlow.Application/DependencyInjection.cs).
+builder.Services.AddApplication();
 
 // Infrastructure layer: EF Core + PostgreSQL + Identity + JWT token service
 // (see TicketFlow.Infrastructure/DependencyInjection.cs).

@@ -486,3 +486,7 @@ $RECYCLE.BIN/
 # Local environment secrets
 .env
 
+
+# Uploaded files (user content, never commit)
+src/TicketFlow.Api/wwwroot/uploads/
+

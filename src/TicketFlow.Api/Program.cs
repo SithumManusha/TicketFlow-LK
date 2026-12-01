@@ -8,6 +8,7 @@ using TicketFlow.Api.Middleware;
 using TicketFlow.Application;
 using TicketFlow.Infrastructure;
 using TicketFlow.Infrastructure.Identity;
+using TicketFlow.Infrastructure.Persistence.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -105,6 +106,12 @@ var app = builder.Build();
 try
 {
     await RoleSeeder.SeedAsync(app.Services);
+
+    // Demo organizer + published events, ONLY on a developer machine.
+    if (app.Environment.IsDevelopment())
+    {
+        await DevDataSeeder.SeedAsync(app.Services);
+    }
 }
 catch (Exception ex)
 {
@@ -129,6 +136,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Serves files from wwwroot, e.g. uploaded event images at /uploads/events/xyz.png.
+app.UseStaticFiles();
 
 // Order matters: first find out WHO the user is, then check WHAT they may do.
 app.UseAuthentication();

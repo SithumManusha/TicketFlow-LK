@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TicketFlow.Api.Contracts;
 using TicketFlow.Api.Extensions;
 using TicketFlow.Application.Events;
 using TicketFlow.Domain.Constants;
@@ -122,6 +123,25 @@ public class OrganizerEventsController : ControllerBase
     public async Task<IActionResult> UpdateTicketType(Guid id, TicketTypeRequest request, CancellationToken cancellationToken)
     {
         var result = await _events.UpdateTicketTypeAsync(User.GetUserId(), id, request, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
+    }
+
+    /// <summary>Upload or replace the event's cover image (JPG/PNG/WebP, max 2 MB).</summary>
+    /// <response code="200">Saved; ImageUrl in the response points to the file.</response>
+    /// <response code="400">Missing, too large, wrong extension, or not really an image.</response>
+    [HttpPost("events/{id:guid}/image")]
+    [Consumes("multipart/form-data")]
+    // Hard cap on the whole request so nobody can stream gigabytes at us. The real
+    // 2 MB rule is checked in the service and answered with a friendly 400.
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [ProducesResponseType(typeof(EventDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UploadImage(Guid id, [FromForm] EventImageUploadRequest request, CancellationToken cancellationToken)
+    {
+        await using var stream = request.File.OpenReadStream();
+        var result = await _events.SetImageAsync(User.GetUserId(), id, stream,
+            request.File.FileName, request.File.Length, cancellationToken);
         return result.Succeeded ? Ok(result.Value) : this.Failure(result);
     }
 

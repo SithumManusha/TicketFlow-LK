@@ -17,9 +17,24 @@ public static class ControllerResultExtensions
     {
         if (result.ErrorType == ErrorType.Validation)
         {
-            foreach (var error in result.Errors)
+            if (result.FieldErrors.Count > 0)
             {
-                controller.ModelState.AddModelError("Errors", error);
+                // Field-level errors (from FluentValidation): {"errors": {"Title": ["..."]}}
+                foreach (var (field, messages) in result.FieldErrors)
+                {
+                    foreach (var message in messages)
+                    {
+                        controller.ModelState.AddModelError(field, message);
+                    }
+                }
+            }
+            else
+            {
+                // General errors (e.g. from Identity) go under one "Errors" key.
+                foreach (var error in result.Errors)
+                {
+                    controller.ModelState.AddModelError("Errors", error);
+                }
             }
 
             return controller.ValidationProblem(controller.ModelState);

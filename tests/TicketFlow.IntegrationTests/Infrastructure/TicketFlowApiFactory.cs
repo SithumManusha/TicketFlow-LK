@@ -61,6 +61,9 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
         // A made-up webhook secret: tests sign their fake Stripe webhooks with it.
         builder.UseSetting("Stripe:WebhookSecret", WebhookSecret);
 
+        // Random QR signing key for this test run.
+        builder.UseSetting("Qr:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
         builder.ConfigureTestServices(services =>
         {
             // Don't try to send real email during tests.

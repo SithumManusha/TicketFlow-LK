@@ -52,17 +52,20 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
 
     private readonly AppDbContext _db;
     private readonly IPaymentGateway _payments;
+    private readonly IQrSigner _qrSigner;
     private readonly StripeOptions _options;
     private readonly ILogger<StripeWebhookProcessor> _logger;
 
     public StripeWebhookProcessor(
         AppDbContext db,
         IPaymentGateway payments,
+        IQrSigner qrSigner,
         IOptions<StripeOptions> options,
         ILogger<StripeWebhookProcessor> logger)
     {
         _db = db;
         _payments = payments;
+        _qrSigner = qrSigner;
         _options = options.Value;
         _logger = logger;
     }
@@ -254,10 +257,25 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
 
     // ------------------------------------------------------------------ helpers
 
-    /// <summary>Hook for work that must happen in the same transaction as the payment (tickets, Day 13).</summary>
+    /// <summary>
+    /// Issues one ticket per seat. Runs inside the same transaction as the payment:
+    /// either the order is Paid AND has its tickets, or neither happened. A duplicate
+    /// webhook never gets here (payment_events stops it), so tickets are issued once.
+    /// </summary>
     private void OnOrderPaid(Order order, DateTime now)
     {
-        _logger.LogInformation("Order {OrderId} paid ({Total} LKR)", order.Id, order.TotalLkr);
+        var issued = 0;
+        foreach (var item in order.Items)
+        {
+            for (var seat = 0; seat < item.Quantity; seat++)
+            {
+                _db.Tickets.Add(Ticket.Issue(order.Id, order.EventId, item.TicketTypeId, order.UserId, now, _qrSigner.Sign));
+                issued++;
+            }
+        }
+
+        // The ticket email with a PDF comes on Day 20 (background job). For now: log it.
+        _logger.LogInformation("Order {OrderId} paid ({Total} LKR): {Count} tickets issued", order.Id, order.TotalLkr, issued);
     }
 
     private async Task<Order?> LoadOrderAsync(Session session, CancellationToken cancellationToken)

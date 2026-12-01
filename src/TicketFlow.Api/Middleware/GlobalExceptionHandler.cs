@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TicketFlow.Application.Abstractions;
 using TicketFlow.Domain.Exceptions;
 
 namespace TicketFlow.Api.Middleware;
@@ -40,6 +41,20 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Status = StatusCodes.Status409Conflict,
                 Title = "Conflict",
                 Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+        }
+        else if (exception is PaymentsNotConfiguredException)
+        {
+            // Fallback: a payment call slipped through without checking IsConfigured.
+            _logger.LogWarning("Payments are not configured; {Method} {Path} returned 503",
+                httpContext.Request.Method, httpContext.Request.Path);
+
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Service Unavailable",
+                Detail = "Payments are not configured.",
                 Instance = httpContext.Request.Path
             };
         }

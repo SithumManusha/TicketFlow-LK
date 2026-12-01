@@ -4,7 +4,8 @@ namespace TicketFlow.Application.Common;
 
 /// <summary>
 /// What kind of failure happened. The API maps each one to an HTTP status code
-/// (Validation=400, Unauthorized=401, Forbidden=403, NotFound=404, Conflict=409).
+/// (Validation=400, Unauthorized=401, Forbidden=403, NotFound=404, Conflict=409,
+/// Unavailable=503).
 /// </summary>
 public enum ErrorType
 {
@@ -13,7 +14,10 @@ public enum ErrorType
     Unauthorized,
     Forbidden,
     NotFound,
-    Conflict
+    Conflict,
+
+    /// <summary>A required outside service (e.g. payments) isn't configured or isn't answering.</summary>
+    Unavailable
 }
 
 /// <summary>

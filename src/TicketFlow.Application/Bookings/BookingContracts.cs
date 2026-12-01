@@ -26,6 +26,10 @@ public sealed record OrderDto(
     Guid Id, Guid EventId, string EventTitle, OrderStatus Status, decimal TotalLkr,
     DateTime CreatedAt, DateTime ExpiresAt, IReadOnlyList<OrderItemDto> Items);
 
+/// <summary>Response of POST /api/orders/{id}/checkout: send the buyer's browser to CheckoutUrl.</summary>
+/// <param name="ExpiresAt">The payment page (and the seat hold) end at this time (UTC).</param>
+public sealed record CheckoutDto(string CheckoutUrl, string SessionId, DateTime ExpiresAt);
+
 // ---------------------------------------------------------------- service
 
 /// <summary>Reserving, viewing and cancelling orders. Users only ever see their own orders.</summary>
@@ -40,8 +44,17 @@ public interface IBookingService
 
     Task<Result<OrderDto>> GetAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a Pending order and releases its seats.</summary>
+    /// <summary>Cancels a Pending order, releases its seats and closes its payment page.</summary>
     Task<Result<bool>> CancelAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>All my orders, newest first.</summary>
+    Task<IReadOnlyList<OrderDto>> ListMineAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates (or re-uses) a Stripe payment page for a Pending order and extends the
+    /// seat hold to the page's expiry. Unavailable (503) when payments aren't configured.
+    /// </summary>
+    Task<Result<CheckoutDto>> StartCheckoutAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default);
 }
 
 // ---------------------------------------------------------------- validation

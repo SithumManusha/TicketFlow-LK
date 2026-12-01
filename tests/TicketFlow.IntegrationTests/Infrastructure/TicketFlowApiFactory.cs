@@ -60,8 +60,16 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
             // Don't try to send real email during tests.
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender, NoOpEmailSender>();
+
+            // Never call the real Stripe: use the recording fake instead.
+            services.RemoveAll<IPaymentGateway>();
+            services.AddSingleton(Payments);
+            services.AddSingleton<IPaymentGateway>(Payments);
         });
     }
+
+    /// <summary>The fake Stripe used by the API in tests; tests inspect what it recorded.</summary>
+    public FakePaymentGateway Payments { get; } = new();
 
     async Task IAsyncLifetime.DisposeAsync()
     {

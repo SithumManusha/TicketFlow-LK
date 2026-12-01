@@ -147,3 +147,11 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+/// <summary>
+/// Makes the auto-generated Program class visible to the integration tests, so
+/// WebApplicationFactory&lt;Program&gt; can start this API in memory.
+/// </summary>
+public partial class Program
+{
+}

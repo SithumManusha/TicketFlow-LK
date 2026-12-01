@@ -88,7 +88,29 @@ public sealed class AuthService : IAuthService
         return Result<Guid>.Success(user.Id);
     }
 
+    // ----------------------------------------------------- Resend confirmation
+
+    public async Task ResendConfirmationAsync(string email, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return;
+        }
+
+        // Only send if the account exists AND is not confirmed yet. The controller
+        // always answers with the same message, so callers can't use this endpoint
+        // to discover which emails are registered.
+        var user = await _userManager.FindByEmailAsync(email.Trim());
+        if (user is null || user.EmailConfirmed)
+        {
+            return;
+        }
+
+        await SendConfirmationEmailAsync(user, cancellationToken);
+    }
+
     /// <summary>
+    /// Shared by RegisterAsync and ResendConfirmationAsync.
     /// Emails a link like /api/auth/confirm-email?userId=...&amp;token=...
     /// If sending fails we only log it: the account is already created and the
     /// email can be re-sent later (background jobs with retries come on Day 20).

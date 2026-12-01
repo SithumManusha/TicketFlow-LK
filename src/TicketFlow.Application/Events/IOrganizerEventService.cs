@@ -25,5 +25,11 @@ public interface IOrganizerEventService
 
     Task<Result<TicketTypeDto>> UpdateTicketTypeAsync(Guid organizerId, Guid ticketTypeId, TicketTypeRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Sets or replaces the event's cover image. Checks size (max 2 MB), extension
+    /// and the file's real type (magic bytes). The old image file is deleted.
+    /// </summary>
+    Task<Result<EventDetailDto>> SetImageAsync(Guid organizerId, Guid eventId, Stream content, string fileName, long length, CancellationToken cancellationToken = default);
+
     Task<Result<EventStaffDto>> AssignStaffAsync(Guid organizerId, Guid eventId, AssignStaffRequest request, CancellationToken cancellationToken = default);
 }

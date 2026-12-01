@@ -12,6 +12,7 @@ using TicketFlow.Application.Organizers;
 using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Identity;
 using TicketFlow.Infrastructure.Organizers;
+using TicketFlow.Infrastructure.Storage;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure;
@@ -77,6 +78,10 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerService, OrganizerService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IOrganizerEventService, OrganizerEventService>();
+        services.AddScoped<IEventCatalogService, EventCatalogService>();
+
+        // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
+        services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         return services;

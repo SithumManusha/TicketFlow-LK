@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Common;
 using TicketFlow.Application.Events;
 using TicketFlow.Domain.Constants;
@@ -21,8 +22,12 @@ public sealed class OrganizerEventService : IOrganizerEventService
 {
     private const string EventNotFound = "Event not found.";
 
+    /// <summary>Largest allowed cover image: 2 MB.</summary>
+    private const long MaxImageBytes = 2 * 1024 * 1024;
+
     private readonly AppDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IFileStorage _fileStorage;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
     private readonly IValidator<TicketTypeRequest> _ticketTypeValidator;
@@ -31,6 +36,7 @@ public sealed class OrganizerEventService : IOrganizerEventService
     public OrganizerEventService(
         AppDbContext db,
         UserManager<ApplicationUser> userManager,
+        IFileStorage fileStorage,
         IValidator<CreateEventRequest> createValidator,
         IValidator<UpdateEventRequest> updateValidator,
         IValidator<TicketTypeRequest> ticketTypeValidator,
@@ -38,6 +44,7 @@ public sealed class OrganizerEventService : IOrganizerEventService
     {
         _db = db;
         _userManager = userManager;
+        _fileStorage = fileStorage;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
         _ticketTypeValidator = ticketTypeValidator;
@@ -159,6 +166,75 @@ public sealed class OrganizerEventService : IOrganizerEventService
         await _db.SaveChangesAsync(cancellationToken);
 
         return Result<TicketTypeDto>.Success(ticketType.ToDto());
+    }
+
+    public async Task<Result<EventDetailDto>> SetImageAsync(Guid organizerId, Guid eventId, Stream content, string fileName, long length, CancellationToken cancellationToken = default)
+    {
+        const string field = "File";
+
+        // 1. Cheap checks first: size and file-name extension.
+        if (length <= 0)
+        {
+            return Result<EventDetailDto>.FieldError(field, "The file is empty.");
+        }
+        if (length > MaxImageBytes)
+        {
+            return Result<EventDetailDto>.FieldError(field, "The image must be 2 MB or smaller.");
+        }
+        if (!ImageSignature.AllowedExtensions.Contains(Path.GetExtension(fileName)))
+        {
+            return Result<EventDetailDto>.FieldError(field, "Only .jpg, .jpeg, .png and .webp files are allowed.");
+        }
+
+        var evt = await LoadOwnedEventAsync(organizerId, eventId, cancellationToken);
+        if (evt is null)
+        {
+            return Result<EventDetailDto>.Failure(ErrorType.NotFound, EventNotFound);
+        }
+
+        // 2. Copy into memory (it's at most 2 MB) so we can inspect the first bytes
+        //    and then save the whole thing.
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        if (buffer.Length > MaxImageBytes)
+        {
+            return Result<EventDetailDto>.FieldError(field, "The image must be 2 MB or smaller.");
+        }
+
+        // 3. The real check: what do the bytes say the file is?
+        // (A byte[] copy, because Span variables aren't allowed inside async methods in C# 12.)
+        var header = buffer.GetBuffer()[..(int)Math.Min(buffer.Length, ImageSignature.HeaderLength)];
+        var realExtension = ImageSignature.DetectExtension(header);
+        if (realExtension is null)
+        {
+            return Result<EventDetailDto>.FieldError(field, "The file is not a valid JPG, PNG or WebP image.");
+        }
+
+        // 4. Save under a random name (never trust/reuse the uploaded name: it could
+        //    contain "../" or clash with another file). Use the extension we detected.
+        buffer.Position = 0;
+        var newUrl = await _fileStorage.SaveAsync(buffer, "events", $"{Guid.NewGuid():N}{realExtension}", cancellationToken);
+
+        var oldUrl = evt.ImageUrl;
+        try
+        {
+            evt.SetImage(newUrl, DateTime.UtcNow);
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Database update failed: remove the file we just wrote so it isn't orphaned.
+            await _fileStorage.DeleteAsync(newUrl, CancellationToken.None);
+            throw;
+        }
+
+        // 5. Only now that the event points to the new image, delete the old file.
+        if (!string.IsNullOrEmpty(oldUrl))
+        {
+            await _fileStorage.DeleteAsync(oldUrl, CancellationToken.None);
+        }
+
+        return Result<EventDetailDto>.Success(await ToDetailAsync(evt, cancellationToken));
     }
 
     public async Task<Result<EventStaffDto>> AssignStaffAsync(Guid organizerId, Guid eventId, AssignStaffRequest request, CancellationToken cancellationToken = default)

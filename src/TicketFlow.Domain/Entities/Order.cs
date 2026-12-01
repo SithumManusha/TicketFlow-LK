@@ -138,6 +138,41 @@ public class Order
         return order;
     }
 
+    /// <summary>
+    /// The payment succeeded. The CALLER must make sure the seats are really this
+    /// buyer's (move them from Held to Sold, or re-hold them first) before calling this.
+    ///
+    /// Allowed from Pending (normal case, even if the hold time just passed: the seats
+    /// are still held) and also from Cancelled/Expired: Stripe can report a payment
+    /// AFTER we cancelled the order (e.g. the buyer paid in another tab), and if the
+    /// seats are still free we would rather honour it than refund.
+    /// </summary>
+    public void MarkPaid(string paymentIntentId, DateTime nowUtc)
+    {
+        if (Status is OrderStatus.Paid or OrderStatus.Refunded)
+        {
+            throw new InvalidStateException($"This order is already {Status}.");
+        }
+
+        Status = OrderStatus.Paid;
+        StripePaymentIntentId = paymentIntentId;
+        PaidAt = nowUtc;
+    }
+
+    /// <summary>
+    /// Money arrived but we couldn't give the seats, so the payment was refunded.
+    /// </summary>
+    public void MarkRefunded(string paymentIntentId, DateTime nowUtc)
+    {
+        if (Status is OrderStatus.Paid or OrderStatus.Refunded)
+        {
+            throw new InvalidStateException($"This order is already {Status}.");
+        }
+
+        Status = OrderStatus.Refunded;
+        StripePaymentIntentId = paymentIntentId;
+    }
+
     /// <summary>True if the order is Expired, or still Pending but past its hold time.</summary>
     public bool IsExpired(DateTime nowUtc) =>
         Status == OrderStatus.Expired || (Status == OrderStatus.Pending && nowUtc >= ExpiresAt);

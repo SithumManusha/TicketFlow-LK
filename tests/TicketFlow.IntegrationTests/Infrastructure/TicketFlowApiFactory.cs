@@ -31,6 +31,9 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
     // A fresh random signing key for every test run (never a real secret).
     private readonly string _jwtKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
 
+    /// <summary>Test-only Stripe webhook secret (random per run, not a real Stripe secret).</summary>
+    public string WebhookSecret { get; } = "whsec_test_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();
@@ -54,6 +57,9 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
         // the code that reads the connection string and Jwt section while building.
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString() + ";Maximum Pool Size=200");
         builder.UseSetting("Jwt:Key", _jwtKey);
+
+        // A made-up webhook secret: tests sign their fake Stripe webhooks with it.
+        builder.UseSetting("Stripe:WebhookSecret", WebhookSecret);
 
         builder.ConfigureTestServices(services =>
         {

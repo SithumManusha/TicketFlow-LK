@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Bookings;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Entities;
@@ -11,7 +12,7 @@ using TicketFlow.Infrastructure.Persistence;
 namespace TicketFlow.Infrastructure.Bookings;
 
 /// <summary>
-/// Reserves and cancels seats safely when many people buy at the same time.
+/// Reserves, cancels and starts payment for orders, safely when many people buy at once.
 ///
 /// HOW OVERSELLING IS PREVENTED (optimistic concurrency, see docs/concurrency.md):
 ///  1. Load the ticket types (EF remembers each row's "xmin" version).
@@ -20,27 +21,41 @@ namespace TicketFlow.Infrastructure.Bookings;
 ///     If another buyer saved first, xmin changed, 0 rows match, and EF throws
 ///     DbUpdateConcurrencyException. NOTHING from this attempt is saved (EF wraps
 ///     the order INSERT and the ticket UPDATE in one transaction).
-///  4. We forget everything EF was tracking, wait a short random time and start
-///     again from step 1 with fresh numbers. After 5 failed attempts we give up
-///     with a friendly 409 instead of making the buyer wait forever.
+///  4. OptimisticRetry forgets everything EF was tracking, waits a short random
+///     time and runs the attempt again with fresh numbers (max 5 attempts).
 ///  The database CHECK constraint (Sold + Held &lt;= Capacity) is the final safety net.
 ///
 /// EXPIRED HOLDS: a Pending order past ExpiresAt keeps its seats Held until the
-/// Hangfire job (Day 20) expires it. Until then, seats come back only on cancel.
+/// Hangfire job (Day 20) expires it, or until Stripe's checkout.session.expired
+/// webhook cancels it (Day 12). Until then, seats also come back on cancel.
 /// </summary>
 public sealed class BookingService : IBookingService
 {
-    private const int MaxAttempts = 5;
     private const string OrderNotFound = "Order not found.";
+    private const string TooBusy = "Too many people are buying right now, please try again.";
+
+    /// <summary>
+    /// Stripe requires a checkout session to stay open at least 30 minutes.
+    /// We ask for 31 minutes (a little safety margin) rounded up to the next
+    /// 5-minute mark, so two clicks close together produce the same expiry and
+    /// therefore the same Stripe idempotency key (= the same payment page).
+    /// </summary>
+    private static readonly TimeSpan CheckoutLifetime = TimeSpan.FromMinutes(31);
 
     private readonly AppDbContext _db;
     private readonly IValidator<ReserveRequest> _validator;
+    private readonly IPaymentGateway _payments;
     private readonly ILogger<BookingService> _logger;
 
-    public BookingService(AppDbContext db, IValidator<ReserveRequest> validator, ILogger<BookingService> logger)
+    public BookingService(
+        AppDbContext db,
+        IValidator<ReserveRequest> validator,
+        IPaymentGateway payments,
+        ILogger<BookingService> logger)
     {
         _db = db;
         _validator = validator;
+        _payments = payments;
         _logger = logger;
     }
 
@@ -54,31 +69,11 @@ public sealed class BookingService : IBookingService
             return Result<OrderDto>.Invalid(validation);
         }
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
-        {
-            try
-            {
-                return await TryReserveOnceAsync(userId, request, cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Someone else changed one of our ticket rows between our read and our save.
-                _logger.LogInformation(
-                    "Reserve conflict for user {UserId}, attempt {Attempt}/{MaxAttempts}; retrying with fresh data",
-                    userId, attempt, MaxAttempts);
-
-                // Throw away the stale entities so the next attempt re-reads the database.
-                _db.ChangeTracker.Clear();
-
-                if (attempt < MaxAttempts)
-                {
-                    await BackoffAsync(attempt, cancellationToken);
-                }
-            }
-        }
-
-        _logger.LogWarning("Reserve for user {UserId} gave up after {MaxAttempts} attempts", userId, MaxAttempts);
-        return Result<OrderDto>.Failure(ErrorType.Conflict, "Too many people are buying right now, please try again.");
+        return await OptimisticRetry.ExecuteAsync(
+            _db, _logger, $"Reserve for user {userId}",
+            attempt: () => TryReserveOnceAsync(userId, request, cancellationToken),
+            onGiveUp: () => Result<OrderDto>.Failure(ErrorType.Conflict, TooBusy),
+            cancellationToken);
     }
 
     /// <summary>One complete reservation attempt. Throws DbUpdateConcurrencyException if it lost a race.</summary>
@@ -160,7 +155,7 @@ public sealed class BookingService : IBookingService
         return Result<OrderDto>.Success(ToDto(order, evt.Title, ticketTypes.ToDictionary(t => t.Id, t => t.Name)));
     }
 
-    // ===================================================================== Get
+    // ===================================================================== Read
 
     public async Task<Result<OrderDto>> GetAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default)
     {
@@ -175,13 +170,19 @@ public sealed class BookingService : IBookingService
             return Result<OrderDto>.Failure(ErrorType.NotFound, OrderNotFound);
         }
 
-        var eventTitle = await _db.Events.Where(e => e.Id == order.EventId).Select(e => e.Title).SingleAsync(cancellationToken);
-        var ticketTypeIds = order.Items.Select(i => i.TicketTypeId).ToList();
-        var names = await _db.TicketTypes
-            .Where(t => ticketTypeIds.Contains(t.Id))
-            .ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
+        return Result<OrderDto>.Success((await ToDtosAsync(new[] { order }, cancellationToken))[0]);
+    }
 
-        return Result<OrderDto>.Success(ToDto(order, eventTitle, names));
+    public async Task<IReadOnlyList<OrderDto>> ListMineAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Where(o => o.UserId == userId)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return await ToDtosAsync(orders, cancellationToken);
     }
 
     // ===================================================================== Cancel
@@ -190,30 +191,37 @@ public sealed class BookingService : IBookingService
     {
         // Releasing seats updates the same ticket_types rows buyers are fighting over,
         // so it uses the same optimistic retry loop as ReserveAsync.
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        string? sessionToClose = null;
+        var result = await OptimisticRetry.ExecuteAsync(
+            _db, _logger, $"Cancel order {orderId}",
+            attempt: async () =>
+            {
+                var (attemptResult, sessionId) = await TryCancelOnceAsync(userId, orderId, cancellationToken);
+                sessionToClose = sessionId;
+                return attemptResult;
+            },
+            onGiveUp: () => Result<bool>.Failure(ErrorType.Conflict, TooBusy),
+            cancellationToken);
+
+        // AFTER the cancel is saved: close the Stripe payment page so nobody can pay
+        // for seats we just released. If this fails we only log it; if they still pay,
+        // the Day 12 webhook re-holds the seats or refunds the money.
+        if (result.Succeeded && sessionToClose is not null && _payments.IsConfigured)
         {
             try
             {
-                return await TryCancelOnceAsync(userId, orderId, cancellationToken);
+                await _payments.ExpireCheckoutSessionAsync(sessionToClose, CancellationToken.None);
             }
-            catch (DbUpdateConcurrencyException)
+            catch (Exception ex)
             {
-                _logger.LogInformation(
-                    "Cancel conflict for order {OrderId}, attempt {Attempt}/{MaxAttempts}; retrying",
-                    orderId, attempt, MaxAttempts);
-                _db.ChangeTracker.Clear();
-
-                if (attempt < MaxAttempts)
-                {
-                    await BackoffAsync(attempt, cancellationToken);
-                }
+                _logger.LogWarning(ex, "Could not expire Stripe session {SessionId} for cancelled order {OrderId}", sessionToClose, orderId);
             }
         }
 
-        return Result<bool>.Failure(ErrorType.Conflict, "Too many people are buying right now, please try again.");
+        return result;
     }
 
-    private async Task<Result<bool>> TryCancelOnceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
+    private async Task<(Result<bool> Result, string? SessionId)> TryCancelOnceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
     {
         var order = await _db.Orders
             .Include(o => o.Items)
@@ -221,12 +229,12 @@ public sealed class BookingService : IBookingService
 
         if (order is null)
         {
-            return Result<bool>.Failure(ErrorType.NotFound, OrderNotFound);
+            return (Result<bool>.Failure(ErrorType.NotFound, OrderNotFound), null);
         }
 
         if (order.Status != OrderStatus.Pending)
         {
-            return Result<bool>.Failure(ErrorType.Conflict, $"Only pending orders can be cancelled (this one is {order.Status}).");
+            return (Result<bool>.Failure(ErrorType.Conflict, $"Only pending orders can be cancelled (this one is {order.Status})."), null);
         }
 
         var ticketTypeIds = order.Items.Select(i => i.TicketTypeId).ToList();
@@ -241,18 +249,96 @@ public sealed class BookingService : IBookingService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
-        return Result<bool>.Success(true);
+        return (Result<bool>.Success(true), order.StripeSessionId);
+    }
+
+    // ===================================================================== Checkout
+
+    public async Task<Result<CheckoutDto>> StartCheckoutAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var order = await _db.Orders
+            .Include(o => o.Items)
+            .SingleOrDefaultAsync(o => o.Id == orderId && o.UserId == userId, cancellationToken);
+
+        if (order is null)
+        {
+            return Result<CheckoutDto>.Failure(ErrorType.NotFound, OrderNotFound);
+        }
+
+        if (order.Status != OrderStatus.Pending)
+        {
+            return Result<CheckoutDto>.Failure(ErrorType.Conflict, $"Only pending orders can be paid (this one is {order.Status}).");
+        }
+
+        if (order.IsExpired(now))
+        {
+            return Result<CheckoutDto>.Failure(ErrorType.Conflict, "This order's seat hold has expired. Please reserve again.");
+        }
+
+        // Clicking "Pay" twice must not create two payment pages: re-use the open one.
+        if (order.HasOpenCheckout(now))
+        {
+            return Result<CheckoutDto>.Success(new CheckoutDto(order.CheckoutUrl!, order.StripeSessionId!, order.ExpiresAt));
+        }
+
+        if (!_payments.IsConfigured)
+        {
+            return Result<CheckoutDto>.Failure(ErrorType.Unavailable, "Payments are not configured.");
+        }
+
+        var email = await _db.Users.Where(u => u.Id == userId).Select(u => u.Email!).SingleAsync(cancellationToken);
+        var ticketTypeIds = order.Items.Select(i => i.TicketTypeId).ToList();
+        var names = await _db.TicketTypes.Where(t => ticketTypeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
+        var eventTitle = await _db.Events.Where(e => e.Id == order.EventId).Select(e => e.Title).SingleAsync(cancellationToken);
+
+        // The amounts on the payment page come from the order (prices from our DB).
+        var lines = order.Items
+            .Select(i => new CheckoutLine($"{eventTitle} - {names[i.TicketTypeId]}", i.Quantity, i.UnitPriceLkr))
+            .ToList();
+
+        var expiresAt = RoundUpToFiveMinutes(now.Add(CheckoutLifetime));
+
+        CheckoutSession session;
+        try
+        {
+            session = await _payments.CreateCheckoutSessionAsync(order, lines, email, expiresAt, cancellationToken);
+        }
+        catch (PaymentGatewayException ex)
+        {
+            _logger.LogError(ex, "Creating a checkout session for order {OrderId} failed", orderId);
+            return Result<CheckoutDto>.Failure(ErrorType.Unavailable, "The payment provider is not available right now. Please try again.");
+        }
+
+        // Domain rule: remember the session and extend the seat hold to match it.
+        order.StartCheckout(session.SessionId, session.Url, session.ExpiresAtUtc, now);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Checkout session {SessionId} created for order {OrderId}; hold extended to {ExpiresAt:o}",
+            session.SessionId, orderId, order.ExpiresAt);
+
+        return Result<CheckoutDto>.Success(new CheckoutDto(session.Url, session.SessionId, order.ExpiresAt));
     }
 
     // ===================================================================== helpers
 
-    /// <summary>
-    /// Wait a little before retrying: 10-50 ms times the attempt number. The random
-    /// part ("jitter") stops all the losers from retrying at the same instant and
-    /// colliding again; multiplying by the attempt backs off more each time.
-    /// </summary>
-    private static Task BackoffAsync(int attempt, CancellationToken cancellationToken) =>
-        Task.Delay(Random.Shared.Next(10, 51) * attempt, cancellationToken);
+    private static DateTime RoundUpToFiveMinutes(DateTime value)
+    {
+        var fiveMinutes = TimeSpan.FromMinutes(5).Ticks;
+        var rounded = (value.Ticks + fiveMinutes - 1) / fiveMinutes * fiveMinutes;
+        return new DateTime(rounded, DateTimeKind.Utc);
+    }
+
+    private async Task<List<OrderDto>> ToDtosAsync(IReadOnlyCollection<Order> orders, CancellationToken cancellationToken)
+    {
+        var eventIds = orders.Select(o => o.EventId).Distinct().ToList();
+        var titles = await _db.Events.Where(e => eventIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.Title, cancellationToken);
+
+        var ticketTypeIds = orders.SelectMany(o => o.Items).Select(i => i.TicketTypeId).Distinct().ToList();
+        var names = await _db.TicketTypes.Where(t => ticketTypeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
+
+        return orders.Select(o => ToDto(o, titles[o.EventId], names)).ToList();
+    }
 
     private static OrderDto ToDto(Order order, string eventTitle, IReadOnlyDictionary<Guid, string> ticketTypeNames) =>
         new(order.Id, order.EventId, eventTitle, order.Status, order.TotalLkr, order.CreatedAt, order.ExpiresAt,

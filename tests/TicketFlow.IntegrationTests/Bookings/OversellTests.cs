@@ -112,8 +112,8 @@ public class OversellTests
     public async Task Http_TwoUsersRaceForLastSeat_One201AndOne409()
     {
         var (_, ticketTypeId) = await _factory.CreatePublishedEventAsync(capacity: 1);
-        var client1 = await CreateLoggedInClientAsync();
-        var client2 = await CreateLoggedInClientAsync();
+        var client1 = (await _factory.CreateLoggedInClientAsync()).Client;
+        var client2 = (await _factory.CreateLoggedInClientAsync()).Client;
         var body = new ReserveRequest(new[] { new ReserveItem(ticketTypeId, 1) });
 
         // Both POST /api/orders at the same moment.
@@ -181,32 +181,6 @@ public class OversellTests
         await Task.Delay(100); // let every task reach the gate
         gate.SetResult();      // GO!
         return await Task.WhenAll(tasks); // any unexpected exception would fail the test here
-    }
-
-    /// <summary>Registers via HTTP, confirms the email directly in the DB, logs in via HTTP.</summary>
-    private async Task<HttpClient> CreateLoggedInClientAsync()
-    {
-        var client = _factory.CreateClient();
-        var email = $"http-{Guid.NewGuid():N}@test.lk";
-        const string password = "Passw0rdTest";
-
-        var register = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, password, "HTTP Buyer"));
-        register.StatusCode.Should().Be(HttpStatusCode.Created);
-
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var user = await users.FindByEmailAsync(email);
-            user!.EmailConfirmed = true; // skip the email link in tests
-            await users.UpdateAsync(user);
-        }
-
-        var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));
-        login.StatusCode.Should().Be(HttpStatusCode.OK);
-        var auth = await login.Content.ReadFromJsonAsync<AuthResponse>();
-
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.AccessToken);
-        return client;
     }
 
     /// <summary>Status comes back as text ("Pending") in JSON, so read it as a string here.</summary>

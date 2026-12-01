@@ -16,5 +16,11 @@ public enum OrderStatus
     Expired = 2,
 
     /// <summary>The buyer cancelled; the seats go back on sale.</summary>
-    Cancelled = 3
+    Cancelled = 3,
+
+    /// <summary>
+    /// Money arrived but we could not give the seats (e.g. payment completed after the
+    /// order was cancelled and the seats were sold to someone else), so it was refunded.
+    /// </summary>
+    Refunded = 4
 }

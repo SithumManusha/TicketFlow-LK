@@ -14,6 +14,7 @@ using TicketFlow.Application.Organizers;
 using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Identity;
 using TicketFlow.Infrastructure.Organizers;
+using TicketFlow.Infrastructure.Payments;
 using TicketFlow.Infrastructure.Storage;
 using TicketFlow.Infrastructure.Persistence;
 
@@ -82,6 +83,11 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerEventService, OrganizerEventService>();
         services.AddScoped<IEventCatalogService, EventCatalogService>();
         services.AddScoped<IBookingService, BookingService>();
+
+        // Payments: Stripe settings ("Stripe" section; keys only in user-secrets / env vars).
+        // Singleton: the Stripe client is thread-safe and reuses HTTP connections.
+        services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
+        services.AddSingleton<IPaymentGateway, StripePaymentGateway>();
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

@@ -17,6 +17,12 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(o => o.TotalLkr).HasPrecision(10, 2);
         builder.Property(o => o.StripeSessionId).HasMaxLength(255);
+        builder.Property(o => o.CheckoutUrl).HasMaxLength(2048);
+        builder.Property(o => o.StripePaymentIntentId).HasMaxLength(255);
+
+        // One Stripe session belongs to exactly one order. (PostgreSQL allows many NULLs
+        // in a unique index, so orders without a session are fine.)
+        builder.HasIndex(o => o.StripeSessionId).IsUnique();
 
         // "My orders" and "does this user already have a pending order?"
         builder.HasIndex(o => new { o.UserId, o.Status });

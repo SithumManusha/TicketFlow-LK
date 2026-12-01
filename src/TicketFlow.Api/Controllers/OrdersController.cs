@@ -52,7 +52,27 @@ public class OrdersController : ControllerBase
         return result.Succeeded ? Ok(result.Value) : this.Failure(result);
     }
 
-    /// <summary>Cancel a pending order; its seats go back on sale.</summary>
+    /// <summary>
+    /// Start paying: returns the Stripe payment page URL to redirect the buyer to.
+    /// Calling it again while the page is still open returns the SAME page.
+    /// Starting checkout extends the seat hold to the page's expiry (Stripe minimum: 30 minutes).
+    /// </summary>
+    /// <response code="200">{ checkoutUrl, sessionId, expiresAt }</response>
+    /// <response code="404">Not your order / doesn't exist.</response>
+    /// <response code="409">The order isn't Pending, or its hold has expired.</response>
+    /// <response code="503">Payments are not configured (no Stripe key) or Stripe is unavailable.</response>
+    [HttpPost("{id:guid}/checkout")]
+    [ProducesResponseType(typeof(CheckoutDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Checkout(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _bookings.StartCheckoutAsync(User.GetUserId(), id, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
+    }
+
+    /// <summary>Cancel a pending order; its seats go back on sale and its payment page is closed.</summary>
     /// <response code="204">Cancelled.</response>
     /// <response code="404">Not your order / doesn't exist.</response>
     /// <response code="409">The order isn't Pending any more.</response>

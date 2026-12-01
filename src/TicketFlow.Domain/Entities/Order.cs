@@ -43,7 +43,56 @@ public class Order
     /// <summary>Filled in when the Stripe checkout is created (payments come later).</summary>
     public string? StripeSessionId { get; private set; }
 
+    /// <summary>The Stripe-hosted payment page for StripeSessionId (re-used if the buyer clicks "Pay" again).</summary>
+    public string? CheckoutUrl { get; private set; }
+
+    /// <summary>Stripe's id for the actual payment (needed for refunds). Set when paid.</summary>
+    public string? StripePaymentIntentId { get; private set; }
+
+    /// <summary>When the payment was confirmed (UTC).</summary>
+    public DateTime? PaidAt { get; private set; }
+
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
+
+    /// <summary>True while a Stripe checkout page exists for this order and can still be used.</summary>
+    public bool HasOpenCheckout(DateTime nowUtc) =>
+        Status == OrderStatus.Pending && StripeSessionId is not null && CheckoutUrl is not null && nowUtc < ExpiresAt;
+
+    /// <summary>
+    /// Records that a Stripe Checkout Session was created for this order.
+    ///
+    /// Why the hold gets LONGER here: Stripe requires a checkout session to stay open
+    /// for at least 30 minutes, but our seat hold is 10 minutes. If the hold ended
+    /// first, a buyer could pay for seats we already gave back. So when checkout
+    /// starts we extend the hold to match the session's expiry. The session and the
+    /// hold then end together (Stripe tells us via the checkout.session.expired webhook).
+    /// </summary>
+    public void StartCheckout(string sessionId, string checkoutUrl, DateTime sessionExpiresAtUtc, DateTime nowUtc)
+    {
+        if (Status != OrderStatus.Pending)
+        {
+            throw new InvalidStateException($"Only pending orders can be paid (this one is {Status}).");
+        }
+
+        if (IsExpired(nowUtc))
+        {
+            throw new InvalidStateException("This order's seat hold has expired. Please reserve again.");
+        }
+
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(checkoutUrl))
+        {
+            throw new ArgumentException("A checkout session id and URL are required.");
+        }
+
+        StripeSessionId = sessionId;
+        CheckoutUrl = checkoutUrl;
+
+        // Never SHORTEN an existing hold, only extend it.
+        if (sessionExpiresAtUtc > ExpiresAt)
+        {
+            ExpiresAt = sessionExpiresAtUtc;
+        }
+    }
 
     /// <summary>
     /// Creates a Pending order. The caller must already have held the seats

@@ -71,21 +71,44 @@ public class TicketType
     }
 
     /// <summary>
-    /// Reserve seats while a buyer checks out. Full checkout logic comes on Day 9;
-    /// this already guards the most important rule: never hold more than available.
+    /// Reserve seats while a buyer checks out (a "hold"). The most important rule
+    /// in the whole system: never hold more than is available.
+    /// NOTE: this only changes the C# object. Two requests can each load the row,
+    /// each see "2 left" and each hold 2. What stops that is the concurrency token
+    /// (Version/xmin): only the first SaveChanges succeeds, the second gets
+    /// DbUpdateConcurrencyException and BookingService retries with fresh numbers.
     /// </summary>
+    /// <exception cref="SoldOutException">Not enough seats left.</exception>
     public void Hold(int quantity)
     {
         if (quantity <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
+            throw new InvalidStateException("Quantity to hold must be at least 1.");
         }
 
         if (quantity > Available)
         {
-            throw new InvalidStateException($"Only {Available} '{Name}' tickets are available.");
+            throw new SoldOutException(Name, Available, quantity);
         }
 
         Held += quantity;
+    }
+
+    /// <summary>
+    /// Give held seats back (order cancelled or hold expired). Held can never go below zero.
+    /// </summary>
+    public void Release(int quantity)
+    {
+        if (quantity <= 0)
+        {
+            throw new InvalidStateException("Quantity to release must be at least 1.");
+        }
+
+        if (quantity > Held)
+        {
+            throw new InvalidStateException($"Cannot release {quantity} seats: only {Held} are held for {Name}.");
+        }
+
+        Held -= quantity;
     }
 }

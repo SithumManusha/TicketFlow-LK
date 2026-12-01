@@ -26,6 +26,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
     {
         ProblemDetails problem;
 
+        // InvalidStateException also covers its subclass SoldOutException, so a sold-out
+        // error that a service forgot to catch still becomes a 409 with "Only N tickets left...".
         if (exception is InvalidStateException)
         {
             // A business rule was broken (e.g. approving an already-approved request).

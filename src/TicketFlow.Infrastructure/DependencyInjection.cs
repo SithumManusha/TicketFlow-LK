@@ -17,6 +17,8 @@ using TicketFlow.Infrastructure.Identity;
 using TicketFlow.Infrastructure.Organizers;
 using TicketFlow.Infrastructure.Payments;
 using TicketFlow.Infrastructure.Storage;
+using TicketFlow.Infrastructure.Tickets;
+using TicketFlow.Application.Tickets;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure;
@@ -90,6 +92,12 @@ public static class DependencyInjection
         services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
         services.AddSingleton<IPaymentGateway, StripePaymentGateway>();
         services.AddScoped<IPaymentWebhookProcessor, StripeWebhookProcessor>();
+
+        // Tickets: HMAC-signed QR payloads ("Qr" section; SigningKey only in user-secrets / env vars).
+        services.Configure<QrOptions>(configuration.GetSection(QrOptions.SectionName));
+        services.AddSingleton<IQrSigner, HmacQrSigner>();
+        services.AddSingleton<IQrCodeRenderer, QrCoderPngRenderer>();
+        services.AddScoped<ITicketService, TicketService>();
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

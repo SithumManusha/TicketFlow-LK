@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Bookings;
 using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
@@ -43,6 +44,19 @@ public class StripeWebhookTests
         var ticketType = await _factory.GetTicketTypeAsync(flow.TicketTypeId);
         ticketType.Sold.Should().Be(3);
         ticketType.Held.Should().Be(0);
+
+        // One ticket per seat, each with a QR code our signer accepts.
+        var tickets = await _factory.GetTicketsForOrderAsync(flow.OrderId);
+        tickets.Should().HaveCount(3);
+        tickets.Select(t => t.Code).Should().OnlyHaveUniqueItems();
+        var signer = _factory.Services.GetRequiredService<IQrSigner>();
+        foreach (var ticket in tickets)
+        {
+            signer.TryVerify(ticket.Code, out var verifiedId).Should().BeTrue();
+            verifiedId.Should().Be(ticket.Id);
+            ticket.UserId.Should().Be(flow.Buyer.UserId);
+            ticket.Status.Should().Be(TicketStatus.Valid);
+        }
     }
 
     [Fact]
@@ -60,6 +74,7 @@ public class StripeWebhookTests
 
         (await _factory.GetTicketTypeAsync(flow.TicketTypeId)).Sold.Should().Be(2); // not 4
         (await CountPaymentEventsAsync(body)).Should().Be(1);
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().HaveCount(2); // tickets issued once
     }
 
     [Fact]
@@ -84,6 +99,7 @@ public class StripeWebhookTests
 
         (await _factory.GetTicketTypeAsync(flow.TicketTypeId)).Sold.Should().Be(2);
         (await CountPaymentEventsAsync(body)).Should().Be(1);
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().HaveCount(2);
     }
 
     [Fact]
@@ -104,6 +120,7 @@ public class StripeWebhookTests
         (await LoadOrderAsync(flow.OrderId)).Status.Should().Be(OrderStatus.Pending);
         (await _factory.GetTicketTypeAsync(flow.TicketTypeId)).Sold.Should().Be(0);
         (await CountPaymentEventsAsync(body)).Should().Be(0);
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().BeEmpty();
     }
 
     [Fact]
@@ -120,6 +137,7 @@ public class StripeWebhookTests
         var ticketType = await _factory.GetTicketTypeAsync(flow.TicketTypeId);
         ticketType.Sold.Should().Be(0);
         ticketType.Held.Should().Be(2);
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().BeEmpty();
     }
 
     [Fact]
@@ -162,6 +180,7 @@ public class StripeWebhookTests
         var ticketType = await _factory.GetTicketTypeAsync(flow.TicketTypeId);
         ticketType.Sold.Should().Be(2);
         ticketType.Held.Should().Be(0);
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().HaveCount(2);
     }
 
     [Fact]
@@ -188,6 +207,7 @@ public class StripeWebhookTests
         var ticketType = await _factory.GetTicketTypeAsync(flow.TicketTypeId);
         ticketType.Sold.Should().Be(0);
         ticketType.Held.Should().Be(2); // still buyer B's
+        (await _factory.GetTicketsForOrderAsync(flow.OrderId)).Should().BeEmpty();
     }
 
     [Fact]

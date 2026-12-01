@@ -84,6 +84,14 @@ public static class TestData
         return await db.TicketTypes.AsNoTracking().SingleAsync(t => t.Id == ticketTypeId);
     }
 
+    /// <summary>All tickets issued for an order.</summary>
+    public static async Task<List<Ticket>> GetTicketsForOrderAsync(this TicketFlowApiFactory factory, Guid orderId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Tickets.AsNoTracking().Where(t => t.OrderId == orderId).ToListAsync();
+    }
+
     /// <summary>Counts orders for an event (all statuses).</summary>
     public static async Task<int> CountOrdersAsync(this TicketFlowApiFactory factory, Guid eventId)
     {

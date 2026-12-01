@@ -47,6 +47,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     /// <summary>The "payment_events" table: Stripe webhook events already handled.</summary>
     public DbSet<PaymentEvent> PaymentEvents => Set<PaymentEvent>();
 
+    /// <summary>The "tickets" table: one row per seat sold, each with a signed QR code.</summary>
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

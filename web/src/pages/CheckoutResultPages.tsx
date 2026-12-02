@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import type { Order } from '../api/types'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { Alert, PageTitle, Spinner } from '../components/ui'
 import { formatDateTime } from '../lib/format'
 
 const POLL_EVERY_MS = 2000

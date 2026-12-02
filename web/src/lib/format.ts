@@ -37,3 +37,10 @@ export function formatCountdown(totalSeconds: number) {
   const s = Math.max(0, Math.floor(totalSeconds))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** Date parts in Sri Lanka time for the little calendar block ("DEC" / "19" / "Sat"). */
+export function dateParts(iso: string) {
+  const d = new Date(iso)
+  const part = (opts: Intl.DateTimeFormatOptions) => d.toLocaleString('en-GB', { ...opts, timeZone: 'Asia/Colombo' })
+  return { month: part({ month: 'short' }).toUpperCase(), day: part({ day: 'numeric' }), weekday: part({ weekday: 'short' }), time: part({ hour: '2-digit', minute: '2-digit' }) }
+}

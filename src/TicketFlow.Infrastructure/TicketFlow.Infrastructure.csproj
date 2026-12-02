@@ -25,6 +25,11 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.1.2" />
   </ItemGroup>
 
+  <!-- Demo cover images for the dev seeder (copied next to the DLL as SeedCovers/*.png). -->
+  <ItemGroup>
+    <None Include="Persistence\Seed\covers\*.png" Link="SeedCovers\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

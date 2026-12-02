@@ -1,18 +1,142 @@
-/* Tailwind CSS v4: one import gives us all the utility classes (bg-slate-50, p-4, ...). */
+/* ==========================================================================
+   TicketFlow LK design system (Tailwind CSS v4)
+   --------------------------------------------------------------------------
+   Palette, inspired by Sri Lankan festival colours without being literal:
+     brand   = deep "Kandyan" maroon-red (perahera robes, temple doors)
+     saffron = Vesak-lantern saffron/amber (accents, highlights)
+     lagoon  = Indian-Ocean teal (secondary, success-ish accents)
+   Fonts: Bricolage Grotesque (display, headings) + Inter (body text).
+   Surfaces/text use semantic tokens (canvas, surface, ink, line) that switch
+   between light and dark mode, so components rarely need "dark:" classes.
+   ========================================================================== */
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/bricolage-grotesque";
 
-/* A few shared building blocks so pages stay readable.
-   In Tailwind v4, custom classes that other classes can @apply are declared with @utility. */
+/* Dark mode follows a "dark" class on <html> (set by ThemeProvider), not only the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, sans-serif;
+
+  --color-brand-50: #fdf2f4;
+  --color-brand-100: #fce7eb;
+  --color-brand-200: #f9cfd8;
+  --color-brand-300: #f4a5b7;
+  --color-brand-400: #ec6f8f;
+  --color-brand-500: #df416b;
+  --color-brand-600: #c52552;
+  --color-brand-700: #a31a43;
+  --color-brand-800: #88183c;
+  --color-brand-900: #741838;
+  --color-brand-950: #410819;
+
+  --color-saffron-50: #fffaeb;
+  --color-saffron-100: #fff0c6;
+  --color-saffron-200: #ffe088;
+  --color-saffron-300: #ffca4a;
+  --color-saffron-400: #ffb31f;
+  --color-saffron-500: #f99107;
+  --color-saffron-600: #dd6b02;
+  --color-saffron-700: #b74a06;
+  --color-saffron-800: #94380c;
+  --color-saffron-900: #7a2f0d;
+
+  --color-lagoon-50: #effefb;
+  --color-lagoon-100: #c8fff3;
+  --color-lagoon-200: #91fee8;
+  --color-lagoon-300: #53f5da;
+  --color-lagoon-400: #1fe0c6;
+  --color-lagoon-500: #06c4ad;
+  --color-lagoon-600: #019e8e;
+  --color-lagoon-700: #067e73;
+  --color-lagoon-800: #0a645d;
+  --color-lagoon-900: #0e524d;
+}
+
+/* Semantic colours: point at CSS variables that change with the theme. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+}
+
+:root {
+  --canvas: #faf7f5;        /* warm off-white page background */
+  --surface: #ffffff;       /* cards */
+  --surface-muted: #f4efec; /* hovered rows, inputs on cards */
+  --ink: #1c1418;           /* main text (AA on all surfaces) */
+  --ink-muted: #5b4d53;     /* secondary text (AA) */
+  --ink-subtle: #7d6c72;    /* hints, captions (AA on canvas/surface for normal text) */
+  --line: #e8dfdb;          /* borders, dividers */
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #120c10;
+  --surface: #1d151a;
+  --surface-muted: #281e24;
+  --ink: #f6eef0;
+  --ink-muted: #cbbcc2;
+  --ink-subtle: #a3939a;
+  --line: #3a2d34;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+/* Visible keyboard focus everywhere (mouse clicks don't show it: :focus-visible). */
+:focus-visible {
+  outline: 2px solid var(--color-saffron-500);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Respect "reduce motion" settings. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reusable utilities (also used through the React components in components/ui)
+   -------------------------------------------------------------------------- */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition select-none disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @utility btn-primary {
-  @apply btn bg-indigo-600 text-white hover:bg-indigo-700;
+  @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
 }
 
 @utility btn-secondary {
-  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
+  @apply btn border border-line bg-surface text-ink hover:bg-surface-muted;
+}
+
+@utility btn-ghost {
+  @apply btn text-ink-muted hover:bg-surface-muted hover:text-ink;
 }
 
 @utility btn-danger {
@@ -20,9 +144,32 @@
 }
 
 @utility input {
-  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200;
+  @apply w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle shadow-sm transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15;
 }
 
 @utility card {
-  @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+  @apply rounded-2xl border border-line bg-surface shadow-sm;
+}
+
+/* Wallet-style ticket: notches on both sides where the "tear line" is. */
+@utility ticket-notches {
+  -webkit-mask:
+    radial-gradient(circle 12px at 0 var(--notch-y, 60%), #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 12px at 100% var(--notch-y, 60%), #0000 98%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 12px at 0 var(--notch-y, 60%), #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 12px at 100% var(--notch-y, 60%), #0000 98%, #000) right / 51% 100% no-repeat;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
 }

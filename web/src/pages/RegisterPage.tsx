@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
-import { Alert, Field, PageTitle } from '../components/Ui'
+import { Alert, Field, PageTitle } from '../components/ui'
 
 export function RegisterPage() {
   const { register } = useAuth()
@@ -45,13 +45,13 @@ export function RegisterPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <p className="text-xs text-slate-500">At least 8 characters with an uppercase letter, a lowercase letter and a digit.</p>
+        <p className="text-xs text-ink-subtle">At least 8 characters with an uppercase letter, a lowercase letter and a digit.</p>
         <button type="submit" className="btn-primary w-full" disabled={busy}>
           {busy ? 'Creating account…' : 'Sign up'}
         </button>
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-ink-muted">
           Already registered?{' '}
-          <Link to="/login" className="font-semibold text-indigo-700">
+          <Link to="/login" className="font-semibold text-brand-700">
             Log in
           </Link>
         </p>

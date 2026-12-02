@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Order } from '../api/types'
 import { StatusBadge } from '../components/StatusBadge'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { Alert, PageTitle, Spinner } from '../components/ui'
 import { formatDateTime, formatLkr } from '../lib/format'
 
 export function MyOrdersPage() {
@@ -23,10 +23,10 @@ export function MyOrdersPage() {
                 <h2 className="font-bold">{o.eventTitle}</h2>
                 <StatusBadge status={o.status} />
               </div>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-ink-muted">
                 {o.items.map((i) => `${i.quantity} × ${i.ticketTypeName}`).join(', ')} · {formatLkr(o.totalLkr)}
               </p>
-              <p className="text-xs text-slate-500">Ordered {formatDateTime(o.createdAt)}</p>
+              <p className="text-xs text-ink-subtle">Ordered {formatDateTime(o.createdAt)}</p>
             </div>
             {o.status === 'Pending' && (
               <Link to={`/orders/${o.id}/pay`} className="btn-primary">

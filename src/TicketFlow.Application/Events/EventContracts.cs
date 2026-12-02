@@ -40,10 +40,11 @@ public sealed record TicketTypeDto(
 /// <summary>Short version of an event for lists.</summary>
 /// <param name="MinPriceLkr">Cheapest ticket price, or null if there are no ticket types yet.</param>
 /// <param name="SeatsLeft">Available seats across all ticket types.</param>
+/// <param name="Capacity">Total seats across all ticket types.</param>
 public sealed record EventSummaryDto(
     Guid Id, string Title, string City, string Venue, DateTime StartsAt, DateTime EndsAt,
     EventStatus Status, int CategoryId, string CategoryName, string? ImageUrl,
-    decimal? MinPriceLkr, int SeatsLeft);
+    decimal? MinPriceLkr, int SeatsLeft, int Capacity);
 
 /// <summary>Full event, including its ticket types.</summary>
 public sealed record EventDetailDto(

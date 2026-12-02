@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../../api/client'
 import type { Category, EventDetail, EventInput } from '../../api/types'
 import { StatusBadge } from '../../components/StatusBadge'
-import { Alert, Field, PageTitle, Spinner } from '../../components/Ui'
+import { useToast } from '../../components/ui/toast'
+import { Alert, Field, PageTitle, Spinner } from '../../components/ui'
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/format'
 import { CheckInPanel, ImagePanel, StaffPanel } from './EventExtrasPanels'
 import { AttendeesPanel, SalesPanel } from './SalesPanels'
@@ -29,7 +30,7 @@ export function EventEditorPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/organizer" className="text-sm font-semibold text-indigo-700">
+      <Link to="/organizer" className="text-sm font-semibold text-brand-700">
         ← My events
       </Link>
       <div className="flex flex-wrap items-center gap-3">
@@ -75,6 +76,7 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
     endsAt: existing ? toLocalInputValue(existing.endsAt) : '',
   })
 
+  const toast = useToast()
   const save = useMutation({
     mutationFn: () => {
       const body: EventInput = { ...form, startsAt: fromLocalInputValue(form.startsAt), endsAt: fromLocalInputValue(form.endsAt) }
@@ -83,6 +85,7 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
         : api<EventDetail>('/api/organizer/events', { method: 'POST', body })
     },
     onSuccess: (saved) => {
+      toast.success(existing ? 'Event saved.' : 'Draft created. Add ticket types, then publish.')
       queryClient.invalidateQueries({ queryKey: ['organizer-events'] })
       queryClient.setQueryData(['organizer-event', saved.id], saved)
       if (!existing) navigate(`/organizer/events/${saved.id}`, { replace: true })
@@ -130,12 +133,12 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
         <Field label="Title" value={form.title} onChange={set('title')} error={error?.fieldError('Title')} disabled={readOnly} />
       </div>
       <label className="block md:col-span-2">
-        <span className="mb-1 block text-sm font-medium text-slate-700">Description</span>
+        <span className="mb-1 block text-sm font-medium text-ink-muted">Description</span>
         <textarea className="input min-h-28" value={form.description} onChange={set('description')} disabled={readOnly} />
         {error?.fieldError('Description') && <span className="mt-1 block text-xs text-rose-600">{error.fieldError('Description')}</span>}
       </label>
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-slate-700">Category</span>
+        <span className="mb-1 block text-sm font-medium text-ink-muted">Category</span>
         <select
           className="input"
           value={form.categoryId}
@@ -172,9 +175,11 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
 /** Publish (Draft -> Published) or cancel the event. Rule errors come back as 409 with a message. */
 function StatusPanel({ event }: { event: EventDetail }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const change = useMutation({
     mutationFn: (action: 'publish' | 'cancel') => api<EventDetail>(`/api/organizer/events/${event.id}/${action}`, { method: 'POST' }),
     onSuccess: (saved) => {
+      toast.success(saved.status === 'Published' ? 'Event published. It is now public.' : 'Event cancelled.')
       queryClient.setQueryData(['organizer-event', event.id], saved)
       queryClient.invalidateQueries({ queryKey: ['organizer-events'] })
     },
@@ -188,15 +193,15 @@ function StatusPanel({ event }: { event: EventDetail }) {
     <div className="card flex flex-wrap items-center gap-3 p-4">
       {event.status === 'Draft' ? (
         <>
-          <p className="text-sm text-slate-600">Drafts are only visible to you. Add at least one ticket type, then publish.</p>
+          <p className="text-sm text-ink-muted">Drafts are only visible to you. Add at least one ticket type, then publish.</p>
           <button type="button" className="btn-primary" onClick={() => change.mutate('publish')} disabled={change.isPending}>
             Publish
           </button>
         </>
       ) : (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-muted">
           Published:{' '}
-          <Link to={`/events/${event.id}`} className="font-semibold text-indigo-700">
+          <Link to={`/events/${event.id}`} className="font-semibold text-brand-700">
             view public page
           </Link>
         </p>

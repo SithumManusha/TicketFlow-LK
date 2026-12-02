@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { OrganizerRequest, OrganizerRequestStatus } from '../api/types'
 import { StatusBadge } from '../components/StatusBadge'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { Alert, PageTitle, Spinner } from '../components/ui'
 import { formatDateTime } from '../lib/format'
 
 /** Admin: review organizer applications (approve gives the Organizer role and emails the user). */
@@ -58,7 +58,7 @@ function RequestRow({ request: r, onChanged }: { request: OrganizerRequest; onCh
         <h2 className="font-bold">{r.orgName}</h2>
         <StatusBadge status={r.status} />
       </div>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-ink-muted">
         {r.fullName} · {r.email} · {r.phone} · applied {formatDateTime(r.createdAt)}
       </p>
       {r.rejectionReason && <p className="text-sm text-rose-700">Reason: {r.rejectionReason}</p>}

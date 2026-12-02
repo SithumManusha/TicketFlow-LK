@@ -1,18 +1,20 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import type { Category, EventSummary, PagedResult } from '../api/types'
-import { EventCard } from '../components/EventCard'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { EventCard, EventCardSkeleton, EventImage } from '../components/EventCard'
+import { Alert, EmptyState } from '../components/ui'
+import { dateParts, formatLkr } from '../lib/format'
 
 const CITIES = ['Colombo', 'Kandy', 'Galle', 'Jaffna', 'Negombo', 'Matara', 'Kurunegala', 'Anuradhapura']
 const PAGE_SIZE = 9
+const CATEGORY_ICONS: Record<string, string> = { Music: '🎷', Theatre: '🎭', Sports: '🏏', Workshop: '🛠️', Campus: '🎓' }
 
 /**
- * The public event list with filters. All filters live in the URL
- * (?search=jazz&city=Kandy&page=2) so a filtered page can be bookmarked or shared,
- * and the browser's Back button works as expected.
+ * The home page: a hero with search, category chips, featured events and the
+ * full list with filters. All filters live in the URL (?search=jazz&city=Kandy&page=2)
+ * so a filtered page can be bookmarked or shared, and Back works as expected.
  */
 export function HomePage() {
   const [params, setParams] = useSearchParams()
@@ -44,6 +46,15 @@ export function HomePage() {
     placeholderData: keepPreviousData, // keep showing the old page while the next one loads
   })
 
+  const hasFilters = ['search', 'city', 'categoryId', 'from', 'to'].some((k) => params.get(k))
+
+  // Featured = the next 2 events coming up (only on the unfiltered first page).
+  const featured = useQuery({
+    queryKey: ['events', 'featured'],
+    queryFn: () => api<PagedResult<EventSummary>>('/api/events?page=1&pageSize=2', { auth: false }),
+    enabled: !hasFilters && page === 1,
+  })
+
   /** Change one filter and go back to page 1. */
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -56,102 +67,199 @@ export function HomePage() {
   const submitSearch = (e: FormEvent) => {
     e.preventDefault()
     setFilter('search', searchText.trim())
+    document.getElementById('all-events')?.scrollIntoView({ behavior: 'smooth' })
   }
 
   const goToPage = (target: number) => {
     const next = new URLSearchParams(params)
     next.set('page', String(target))
     setParams(next)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    document.getElementById('all-events')?.scrollIntoView({ behavior: 'smooth' })
   }
 
-  const hasFilters = ['search', 'city', 'categoryId', 'from', 'to'].some((k) => params.get(k))
+  const activeCategory = params.get('categoryId') ?? ''
 
   return (
-    <div>
-      <PageTitle subtitle="Concerts, matches, workshops and campus nights across Sri Lanka">Find your next event</PageTitle>
-
-      <div className="card mb-6 grid gap-3 p-4 md:grid-cols-6">
-        <form onSubmit={submitSearch} className="flex gap-2 md:col-span-2">
-          <input
-            className="input"
-            placeholder="Search title, venue or city"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            aria-label="Search"
-          />
-          <button type="submit" className="btn-primary">
-            Search
-          </button>
-        </form>
-        <select className="input" value={params.get('city') ?? ''} onChange={(e) => setFilter('city', e.target.value)} aria-label="City">
-          <option value="">All cities</option>
-          {CITIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <select
-          className="input"
-          value={params.get('categoryId') ?? ''}
-          onChange={(e) => setFilter('categoryId', e.target.value)}
-          aria-label="Category"
-        >
-          <option value="">All categories</option>
-          {categories.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <input type="date" className="input" value={params.get('from') ?? ''} onChange={(e) => setFilter('from', e.target.value)} aria-label="From date" />
-        <input type="date" className="input" value={params.get('to') ?? ''} onChange={(e) => setFilter('to', e.target.value)} aria-label="To date" />
-        {hasFilters && (
-          <button
-            type="button"
-            className="text-left text-sm font-semibold text-indigo-700 md:col-span-6"
-            onClick={() => {
-              setSearchText('')
-              setParams(new URLSearchParams())
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
-
-      {events.isLoading && <Spinner />}
-      {events.isError && <Alert>Couldn't load events. Is the API running on port 5107?</Alert>}
-
-      {events.data && (
-        <>
-          <p className="mb-3 text-sm text-slate-600">
-            {events.data.totalCount} event{events.data.totalCount === 1 ? '' : 's'} found
+    <div className="space-y-10">
+      {/* ---------- Hero ---------- */}
+      <section className="relative -mx-4 overflow-hidden px-4 py-10 sm:mx-0 sm:rounded-3xl sm:px-10 sm:py-14" style={{ background: 'linear-gradient(120deg, #410819 0%, #a31a43 55%, #dd6b02 120%)' }}>
+        <HeroPattern />
+        <div className="relative max-w-2xl">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-saffron-100 backdrop-blur">
+            <span aria-hidden>✦</span> Live seat counts · instant QR tickets
           </p>
-          {events.data.items.length === 0 ? (
-            <Alert kind="info">No events match these filters.</Alert>
+          <h1 className="font-display text-4xl font-extrabold leading-[1.05] text-white sm:text-6xl">
+            Find your next <span className="text-saffron-300">night out</span> in Sri Lanka
+          </h1>
+          <p className="mt-4 max-w-lg text-base text-white/80 sm:text-lg">Concerts, matches, workshops and campus nights from Jaffna to Galle. Book in seconds, scan at the gate.</p>
+          <form onSubmit={submitSearch} role="search" className="mt-7 flex max-w-xl gap-2 rounded-2xl bg-white p-1.5 shadow-2xl shadow-black/20 dark:bg-surface">
+            <label htmlFor="hero-search" className="sr-only">
+              Search events
+            </label>
+            <input
+              id="hero-search"
+              className="w-full rounded-xl bg-transparent px-3 text-ink placeholder:text-ink-subtle focus:outline-none"
+              placeholder="Search jazz, cricket, Kandy…"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
+            <button type="submit" className="btn-primary shrink-0">
+              Search
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* ---------- Category chips ---------- */}
+      <section aria-label="Categories" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="flex gap-2 pb-1">
+          <Chip active={!activeCategory} onClick={() => setFilter('categoryId', '')}>
+            ✨ All
+          </Chip>
+          {categories.data?.map((c) => (
+            <Chip key={c.id} active={activeCategory === String(c.id)} onClick={() => setFilter('categoryId', activeCategory === String(c.id) ? '' : String(c.id))}>
+              {CATEGORY_ICONS[c.name] ?? '🎫'} {c.name}
+            </Chip>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- Featured ---------- */}
+      {!hasFilters && page === 1 && (featured.data?.items.length ?? 0) > 0 && (
+        <section aria-labelledby="featured-title">
+          <h2 id="featured-title" className="mb-4 text-2xl font-bold text-ink">
+            Coming up next
+          </h2>
+          <div className="grid gap-5 md:grid-cols-2">
+            {featured.data!.items.map((e) => (
+              <FeaturedCard key={e.id} event={e} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ---------- All events + filters ---------- */}
+      <section id="all-events" aria-labelledby="all-title" className="scroll-mt-20">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <h2 id="all-title" className="text-2xl font-bold text-ink">
+            {hasFilters ? 'Search results' : 'All events'}
+            {events.data && <span className="ml-2 align-middle text-base font-medium text-ink-subtle">({events.data.totalCount})</span>}
+          </h2>
+          {hasFilters && (
+            <button
+              type="button"
+              className="btn-ghost px-3 py-1.5"
+              onClick={() => {
+                setSearchText('')
+                setParams(new URLSearchParams())
+              }}
+            >
+              ✕ Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <select className="input" value={params.get('city') ?? ''} onChange={(e) => setFilter('city', e.target.value)} aria-label="City">
+            <option value="">📍 All cities</option>
+            {CITIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <select className="input" value={activeCategory} onChange={(e) => setFilter('categoryId', e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {categories.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <input type="date" className="input" value={params.get('from') ?? ''} onChange={(e) => setFilter('from', e.target.value)} aria-label="From date" />
+          <input type="date" className="input" value={params.get('to') ?? ''} onChange={(e) => setFilter('to', e.target.value)} aria-label="To date" />
+        </div>
+
+        {events.isError && <Alert>Couldn't load events. Is the API running?</Alert>}
+
+        {events.isLoading && (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <EventCardSkeleton key={i} />
+            ))}
+          </div>
+        )}
+
+        {events.data &&
+          (events.data.items.length === 0 ? (
+            <EmptyState icon="🔍" title="No events match" action={<button type="button" className="btn-secondary" onClick={() => setParams(new URLSearchParams())}>Show all events</button>}>
+              Try another city, category or date range.
+            </EmptyState>
           ) : (
-            <div className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-3 ${events.isFetching ? 'opacity-70' : ''}`}>
+            <div className={`grid gap-5 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${events.isFetching ? 'opacity-70' : ''}`}>
               {events.data.items.map((event) => (
                 <EventCard key={event.id} event={event} />
               ))}
             </div>
-          )}
+          ))}
 
-          {events.data.totalPages > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <button type="button" className="btn-secondary" disabled={!events.data.hasPreviousPage} onClick={() => goToPage(page - 1)}>
-                ← Previous
-              </button>
-              <span className="text-sm text-slate-600">
-                Page {events.data.page} of {events.data.totalPages}
-              </span>
-              <button type="button" className="btn-secondary" disabled={!events.data.hasNextPage} onClick={() => goToPage(page + 1)}>
-                Next →
-              </button>
-            </div>
-          )}
-        </>
-      )}
+        {events.data && events.data.totalPages > 1 && (
+          <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-3">
+            <button type="button" className="btn-secondary" disabled={!events.data.hasPreviousPage} onClick={() => goToPage(page - 1)}>
+              ← Previous
+            </button>
+            <span className="text-sm text-ink-muted">
+              Page {events.data.page} of {events.data.totalPages}
+            </span>
+            <button type="button" className="btn-secondary" disabled={!events.data.hasNextPage} onClick={() => goToPage(page + 1)}>
+              Next →
+            </button>
+          </nav>
+        )}
+      </section>
     </div>
+  )
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+        active ? 'border-brand-600 bg-brand-600 text-white shadow-sm' : 'border-line bg-surface text-ink-muted hover:border-brand-300 hover:text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** A wide card with the cover as background, used for the featured row. */
+function FeaturedCard({ event }: { event: EventSummary }) {
+  const d = dateParts(event.startsAt)
+  return (
+    <Link to={`/events/${event.id}`} className="group relative block overflow-hidden rounded-3xl shadow-lg">
+      <EventImage imageUrl={event.imageUrl} title={event.title} colorKey={event.id} />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-saffron-200">
+          {d.weekday} {d.day} {d.month} · {event.city}
+        </p>
+        <h3 className="mt-1 font-display text-2xl font-extrabold leading-tight sm:text-3xl">{event.title}</h3>
+        {event.minPriceLkr !== null && <p className="mt-1 text-sm text-white/80">from {formatLkr(event.minPriceLkr)}</p>}
+      </div>
+    </Link>
+  )
+}
+
+/** Soft "lantern" circles in the hero background (pure CSS, decorative). */
+function HeroPattern() {
+  return (
+    <svg aria-hidden className="pointer-events-none absolute -right-20 -top-10 h-[130%] opacity-30" viewBox="0 0 400 400">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <circle key={i} cx="250" cy="200" r={40 + i * 38} fill="none" stroke="#ffca4a" strokeWidth="2" strokeDasharray={i % 2 ? '4 10' : undefined} />
+      ))}
+      <path d="M250 120l9 22 22-9-9 22 22 9-22 9 9 22-22-9-9 22-9-22-22 9 9-22-22-9 22-9-9-22 22 9z" fill="#ffb31f" />
+    </svg>
   )
 }

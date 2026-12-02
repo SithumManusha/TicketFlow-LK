@@ -113,7 +113,7 @@ public sealed class AuthService : IAuthService
     /// Shared by RegisterAsync and ResendConfirmationAsync.
     /// Emails a link like /api/auth/confirm-email?userId=...&amp;token=...
     /// If sending fails we only log it: the account is already created and the
-    /// email can be re-sent later (background jobs with retries come on Day 20).
+    /// user can ask for it again with POST /api/auth/resend-confirmation.
     /// </summary>
     private async Task SendConfirmationEmailAsync(ApplicationUser user, CancellationToken cancellationToken)
     {

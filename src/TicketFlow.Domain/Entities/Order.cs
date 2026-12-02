@@ -7,9 +7,9 @@ namespace TicketFlow.Domain.Entities;
 /// A buyer's order for one event. It starts as Pending: the seats are HELD
 /// (TicketType.Held) for a few minutes while the buyer pays.
 ///
-/// Expired holds: until the background job arrives (Hangfire, Day 20), nothing
-/// automatically expires a Pending order, so its seats stay Held until the buyer
-/// cancels. Expire() already contains the rule the job will use.
+/// Expired holds: ReleaseExpiredHoldsJob (every minute) calls Expire() on Pending
+/// orders past ExpiresAt and gives their seats back. Paid -> Paid; cancelled by the
+/// buyer -> Cancelled; payment arrived but seats were gone -> Refunded.
 /// </summary>
 public class Order
 {
@@ -199,7 +199,7 @@ public class Order
 
     /// <summary>
     /// Mark an unpaid order as Expired once its hold time has passed.
-    /// The caller (the Day 20 background job) releases the seats.
+    /// The caller (ReleaseExpiredHoldsJob or BookingService) releases the seats.
     /// </summary>
     public void Expire(DateTime nowUtc)
     {

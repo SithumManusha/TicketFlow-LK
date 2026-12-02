@@ -6,7 +6,7 @@ public enum TicketStatus
     /// <summary>Can be scanned at the gate.</summary>
     Valid = 0,
 
-    /// <summary>Already scanned at the gate (gate scanning comes in a later day).</summary>
+    /// <summary>Already scanned at the gate (see CheckInService).</summary>
     Used = 1,
 
     /// <summary>No longer valid (e.g. event cancelled and refunded).</summary>

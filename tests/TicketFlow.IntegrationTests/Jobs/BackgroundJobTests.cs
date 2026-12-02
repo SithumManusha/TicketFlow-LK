@@ -114,6 +114,29 @@ public class BackgroundJobTests
         (await db.Orders.SingleAsync(o => o.Id == orderId)).TicketsEmailedAt.Should().NotBeNull();
     }
 
+    [Fact]
+    public async Task MissingTicketEmailsJob_QueuesPaidOrdersWithoutEmail()
+    {
+        var organizerId = await _factory.CreateUserAsync();
+        var (eventId, ticketTypeId) = await _factory.CreatePublishedEventForAsync(organizerId, capacity: 10);
+        var tickets = await _factory.IssuePaidTicketsAsync(eventId, ticketTypeId, await _factory.CreateUserAsync(), count: 1);
+        var orderId = tickets[0].OrderId;
+
+        // Pretend it was paid 10 minutes ago and the email was never queued (crash right after commit).
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Orders.Where(o => o.Id == orderId).ExecuteUpdateAsync(s => s.SetProperty(o => o.PaidAt, DateTime.UtcNow.AddMinutes(-10)));
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SendMissingTicketEmailsJob>().RunAsync(CancellationToken.None);
+        }
+
+        _factory.Jobs.TicketEmailsQueued.Should().Contain(orderId);
+    }
+
     // ------------------------------------------------------------------ reminders
 
     [Fact]

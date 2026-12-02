@@ -103,7 +103,7 @@ public class Event
         UpdatedAt = nowUtc;
     }
 
-    /// <summary>Call the event off. (Refunds come in a later day.)</summary>
+    /// <summary>Call the event off. (Refunding tickets already sold is not automated yet.)</summary>
     public void Cancel(DateTime nowUtc)
     {
         EnsureNotCancelled();

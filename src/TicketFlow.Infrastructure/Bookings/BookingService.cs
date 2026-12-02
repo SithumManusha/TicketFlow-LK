@@ -28,9 +28,9 @@ namespace TicketFlow.Infrastructure.Bookings;
 ///     time and runs the attempt again with fresh numbers (max 5 attempts).
 ///  The database CHECK constraint (Sold + Held &lt;= Capacity) is the final safety net.
 ///
-/// EXPIRED HOLDS: a Pending order past ExpiresAt keeps its seats Held until the
-/// Hangfire job (Day 20) expires it, or until Stripe's checkout.session.expired
-/// webhook cancels it (Day 12). Until then, seats also come back on cancel.
+/// EXPIRED HOLDS: a Pending order past ExpiresAt keeps its seats Held until
+/// ReleaseExpiredHoldsJob (every minute) expires it, Stripe's checkout.session.expired
+/// webhook cancels it, the buyer cancels, or the same buyer orders again for that event.
 /// </summary>
 public sealed class BookingService : IBookingService
 {

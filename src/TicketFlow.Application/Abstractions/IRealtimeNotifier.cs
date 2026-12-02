@@ -3,8 +3,8 @@ namespace TicketFlow.Application.Abstractions;
 /// <summary>
 /// Pushes live updates to browsers (seats left, check-in counts).
 /// The Application/Infrastructure code only knows this interface; the API project
-/// implements it with SignalR (Day 19). Until then, and in places where no web
-/// clients exist, a "do nothing" implementation is used.
+/// implements it with SignalR (SignalRRealtimeNotifier). Where no web clients exist
+/// (e.g. a host without SignalR), the "do nothing" implementation below is used.
 ///
 /// Implementations must NEVER throw: a failed live update must not undo a
 /// reservation, payment or check-in that already succeeded.

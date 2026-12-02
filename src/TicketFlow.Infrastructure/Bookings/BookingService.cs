@@ -8,6 +8,7 @@ using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
 using TicketFlow.Domain.Exceptions;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Realtime;
 
 namespace TicketFlow.Infrastructure.Bookings;
 
@@ -46,16 +47,19 @@ public sealed class BookingService : IBookingService
     private readonly IValidator<ReserveRequest> _validator;
     private readonly IPaymentGateway _payments;
     private readonly ILogger<BookingService> _logger;
+    private readonly SeatAvailabilityPublisher _seats;
 
     public BookingService(
         AppDbContext db,
         IValidator<ReserveRequest> validator,
         IPaymentGateway payments,
+        SeatAvailabilityPublisher seats,
         ILogger<BookingService> logger)
     {
         _db = db;
         _validator = validator;
         _payments = payments;
+        _seats = seats;
         _logger = logger;
     }
 
@@ -69,11 +73,19 @@ public sealed class BookingService : IBookingService
             return Result<OrderDto>.Invalid(validation);
         }
 
-        return await OptimisticRetry.ExecuteAsync(
+        var result = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Reserve for user {userId}",
             attempt: () => TryReserveOnceAsync(userId, request, cancellationToken),
             onGiveUp: () => Result<OrderDto>.Failure(ErrorType.Conflict, TooBusy),
             cancellationToken);
+
+        // Saved: tell everyone looking at this event how many seats are left now.
+        if (result.Succeeded)
+        {
+            await _seats.PublishAsync(request.Items.Select(i => i.TicketTypeId), cancellationToken);
+        }
+
+        return result;
     }
 
     /// <summary>One complete reservation attempt. Throws DbUpdateConcurrencyException if it lost a race.</summary>
@@ -192,16 +204,23 @@ public sealed class BookingService : IBookingService
         // Releasing seats updates the same ticket_types rows buyers are fighting over,
         // so it uses the same optimistic retry loop as ReserveAsync.
         string? sessionToClose = null;
+        var released = new List<Guid>();
         var result = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Cancel order {orderId}",
             attempt: async () =>
             {
-                var (attemptResult, sessionId) = await TryCancelOnceAsync(userId, orderId, cancellationToken);
+                var (attemptResult, sessionId, ticketTypeIds) = await TryCancelOnceAsync(userId, orderId, cancellationToken);
                 sessionToClose = sessionId;
+                released = ticketTypeIds;
                 return attemptResult;
             },
             onGiveUp: () => Result<bool>.Failure(ErrorType.Conflict, TooBusy),
             cancellationToken);
+
+        if (result.Succeeded)
+        {
+            await _seats.PublishAsync(released, cancellationToken); // seats are back on sale
+        }
 
         // AFTER the cancel is saved: close the Stripe payment page so nobody can pay
         // for seats we just released. If this fails we only log it; if they still pay,
@@ -221,7 +240,7 @@ public sealed class BookingService : IBookingService
         return result;
     }
 
-    private async Task<(Result<bool> Result, string? SessionId)> TryCancelOnceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
+    private async Task<(Result<bool> Result, string? SessionId, List<Guid> TicketTypeIds)> TryCancelOnceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
     {
         var order = await _db.Orders
             .Include(o => o.Items)
@@ -229,12 +248,12 @@ public sealed class BookingService : IBookingService
 
         if (order is null)
         {
-            return (Result<bool>.Failure(ErrorType.NotFound, OrderNotFound), null);
+            return (Result<bool>.Failure(ErrorType.NotFound, OrderNotFound), null, new List<Guid>());
         }
 
         if (order.Status != OrderStatus.Pending)
         {
-            return (Result<bool>.Failure(ErrorType.Conflict, $"Only pending orders can be cancelled (this one is {order.Status})."), null);
+            return (Result<bool>.Failure(ErrorType.Conflict, $"Only pending orders can be cancelled (this one is {order.Status})."), null, new List<Guid>());
         }
 
         var ticketTypeIds = order.Items.Select(i => i.TicketTypeId).ToList();
@@ -249,7 +268,7 @@ public sealed class BookingService : IBookingService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
-        return (Result<bool>.Success(true), order.StripeSessionId);
+        return (Result<bool>.Success(true), order.StripeSessionId, ticketTypeIds);
     }
 
     // ===================================================================== Checkout

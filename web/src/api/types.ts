@@ -22,6 +22,87 @@ export type AuthResponse = {
 
 export type Role = 'Admin' | 'Organizer' | 'Attendee' | 'GateStaff'
 
+export type Category = { id: number; name: string }
+
+export type EventStatus = 'Draft' | 'Published' | 'Cancelled'
+
+/** One page of results plus paging numbers (PagedResult<T> in C#). */
+export type PagedResult<T> = {
+  items: T[]
+  page: number
+  pageSize: number
+  totalCount: number
+  totalPages: number
+  hasPreviousPage: boolean
+  hasNextPage: boolean
+}
+
+export type EventSummary = {
+  id: string
+  title: string
+  city: string
+  venue: string
+  startsAt: string
+  endsAt: string
+  status: EventStatus
+  categoryId: number
+  categoryName: string
+  imageUrl: string | null
+  minPriceLkr: number | null
+  seatsLeft: number
+}
+
+export type TicketType = {
+  id: string
+  name: string
+  priceLkr: number
+  capacity: number
+  sold: number
+  held: number
+  available: number
+}
+
+export type EventDetail = {
+  id: string
+  organizerId: string
+  categoryId: number
+  categoryName: string
+  title: string
+  description: string
+  city: string
+  venue: string
+  startsAt: string
+  endsAt: string
+  imageUrl: string | null
+  status: EventStatus
+  createdAt: string
+  updatedAt: string
+  ticketTypes: TicketType[]
+}
+
+export type OrderStatus = 'Pending' | 'Paid' | 'Expired' | 'Cancelled' | 'Refunded'
+
+export type OrderItem = {
+  ticketTypeId: string
+  ticketTypeName: string
+  quantity: number
+  unitPriceLkr: number
+  lineTotalLkr: number
+}
+
+export type Order = {
+  id: string
+  eventId: string
+  eventTitle: string
+  status: OrderStatus
+  totalLkr: number
+  createdAt: string
+  expiresAt: string
+  items: OrderItem[]
+}
+
+export type Checkout = { checkoutUrl: string; sessionId: string; expiresAt: string }
+
 /** Who is logged in (read from the access token's claims). */
 export type CurrentUser = {
   id: string

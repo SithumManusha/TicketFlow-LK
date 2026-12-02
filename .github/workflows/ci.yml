@@ -1,0 +1,130 @@
+# Continuous Integration: on every push to main and every pull request, GitHub builds
+# the backend and frontend and runs all the tests on a fresh Linux machine.
+# A red X on a commit/PR means something is broken before it reaches anyone.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # also allow a manual "Run workflow" button
+
+# If you push again while a run for the same branch/PR is still going, cancel the old one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The workflow only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (.NET 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Re-use downloaded NuGet packages between runs (key changes when a .csproj changes).
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore packages and local tools
+        run: |
+          dotnet restore
+          dotnet tool restore
+
+      # -warnaserror: a compiler warning fails the build, so warnings never pile up.
+      - name: Build (Release, warnings as errors)
+        run: dotnet build --no-restore --configuration Release -warnaserror
+
+      - name: Unit tests
+        run: >
+          dotnet test tests/TicketFlow.UnitTests --no-build --configuration Release
+          --logger "trx;LogFileName=unit.trx" --results-directory TestResults
+          --collect:"XPlat Code Coverage"
+
+      # Integration tests start PostgreSQL in Docker with Testcontainers.
+      # GitHub's ubuntu runners have Docker installed, so nothing else is needed.
+      - name: Integration tests (PostgreSQL via Testcontainers)
+        run: >
+          dotnet test tests/TicketFlow.IntegrationTests --no-build --configuration Release
+          --logger "trx;LogFileName=integration.trx" --results-directory TestResults
+          --collect:"XPlat Code Coverage"
+
+      - name: Coverage report
+        if: always()
+        run: >
+          dotnet tool run reportgenerator
+          "-reports:TestResults/**/coverage.cobertura.xml"
+          "-targetdir:coverage-report"
+          "-reporttypes:Html;MarkdownSummaryGithub"
+          "-classfilters:-TicketFlow.Infrastructure.Persistence.Migrations.*;-TicketFlow.Infrastructure.Persistence.Seed.*"
+          "-assemblyfilters:-TicketFlow.RaceDemo"
+
+      # Shows the coverage table on the run's summary page.
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -f coverage-report/SummaryGithub.md ]; then
+            cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (React + Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js (LTS) with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # "npm ci" installs exactly what package-lock.json says (reproducible builds).
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check and build
+        run: npm run build

@@ -37,6 +37,22 @@ public class Ticket
     public DateTime? UsedAt { get; private set; }
 
     /// <summary>
+    /// Scanned at the gate: the ticket can't be used again.
+    /// (The database also enforces "one check-in per ticket" with a unique index,
+    /// which is what really stops two gates letting the same ticket in at once.)
+    /// </summary>
+    public void MarkUsed(DateTime nowUtc)
+    {
+        if (Status != TicketStatus.Valid)
+        {
+            throw new Exceptions.InvalidStateException($"This ticket is {Status} and can't be used.");
+        }
+
+        Status = TicketStatus.Used;
+        UsedAt = nowUtc;
+    }
+
+    /// <summary>
     /// Creates a valid ticket. The code depends on the ticket's own id, so the id is
     /// generated first and then passed to <paramref name="createCode"/> (the QR signer).
     /// </summary>

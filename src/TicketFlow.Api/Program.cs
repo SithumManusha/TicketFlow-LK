@@ -7,7 +7,10 @@ using Serilog;
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketFlow.Infrastructure.Jobs;
+using Microsoft.AspNetCore.HttpOverrides;
+using TicketFlow.Api.Health;
 using TicketFlow.Api.Middleware;
+using TicketFlow.Api.Security;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
 using TicketFlow.Application.Abstractions;
@@ -17,10 +20,57 @@ using TicketFlow.Infrastructure.Persistence.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Serilog replaces the default logger. Its settings (levels, sinks such as Console)
-// are read from the "Serilog" section of appsettings.json.
+// Serilog replaces the default logger. Levels come from the "Serilog" section of
+// appsettings.json; where the logs go depends on the environment:
+//  - Development: readable one-line text with the request id and user id;
+//  - everywhere else: one JSON object per line, which log tools (Azure, Seq, Loki)
+//    can search by property (e.g. all lines where UserId = ...).
 builder.Host.UseSerilog((context, loggerConfiguration) =>
-    loggerConfiguration.ReadFrom.Configuration(context.Configuration));
+{
+    loggerConfiguration
+        .ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext() // picks up RequestId (ASP.NET Core) and UserId (UserLogContextMiddleware)
+        .Enrich.WithProperty("Application", "TicketFlow.Api");
+
+    if (context.HostingEnvironment.IsDevelopment() || context.HostingEnvironment.IsEnvironment("Testing"))
+    {
+        loggerConfiguration.WriteTo.Console(
+            outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}");
+    }
+    else
+    {
+        loggerConfiguration.WriteTo.Console(new Serilog.Formatting.Compact.RenderedCompactJsonFormatter());
+    }
+});
+
+// Request size limits: no request body may be bigger than 1 MB, except where an
+// endpoint explicitly allows more (image upload: [RequestSizeLimit(10 MB)]).
+// Stops someone tying up the server by uploading a huge body to any endpoint.
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 1 * 1024 * 1024);
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(form => form.MultipartBodyLengthLimit = 10 * 1024 * 1024);
+
+// Behind a reverse proxy / cloud load balancer (Azure App Service, nginx), HTTPS ends
+// at the proxy and the app sees plain HTTP. X-Forwarded-For/-Proto tell it the real
+// client IP and scheme. Only trust them when we KNOW a proxy is in front, otherwise
+// anyone could fake their IP to dodge rate limits ("Security:TrustForwardedHeaders").
+var trustForwardedHeaders = builder.Configuration.GetValue("Security:TrustForwardedHeaders", false);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear(); // the platform's proxy addresses aren't known in advance
+    options.KnownProxies.Clear();
+});
+
+// Rate limiting (see Security/RateLimitingSetup.cs) and health checks (Health/HealthEndpoints.cs).
+builder.Services.AddTicketFlowRateLimiting(builder.Configuration);
+builder.Services.AddTicketFlowHealthChecks(builder.Configuration);
+
+// HSTS: tells browsers "only ever use HTTPS for this site" for a year (production only).
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
 
 // Add services to the container.
 
@@ -160,22 +210,48 @@ catch (Exception ex)
     Log.Error(ex, "Role/admin seeding failed. Is the database running and migrated?");
 }
 
-// Configure the HTTP request pipeline.
+// Configure the HTTP request pipeline. ORDER MATTERS: each middleware sees the
+// request in this order (and the response in reverse).
+
+if (trustForwardedHeaders)
+{
+    app.UseForwardedHeaders(); // first, so everything after sees the real client IP/scheme
+}
+
+// Security headers on every response (Security/SecurityHeadersMiddleware.cs).
+app.UseMiddleware<TicketFlow.Api.Security.SecurityHeadersMiddleware>();
 
 // Writes one tidy log line per HTTP request (method, path, status code, duration).
 // Placed BEFORE UseExceptionHandler so it logs the final status code the client
 // receives (e.g. 409 from GlobalExceptionHandler) instead of a generic 500.
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // Extra properties on the request log line.
+    options.EnrichDiagnosticContext = (diagnostics, http) =>
+    {
+        diagnostics.Set("UserId", http.User.FindFirst("sub")?.Value ?? "anonymous");
+        diagnostics.Set("ClientIp", http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+    };
+});
 
-// Catches exceptions from everything registered after it and runs GlobalExceptionHandler.
+// Catches exceptions from everything registered after it and runs GlobalExceptionHandler,
+// which never sends exception text or stack traces to the client (in any environment).
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
+    // Swagger UI = interactive API docs. Development only: in production it would
+    // advertise every endpoint to attackers.
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+else
+{
+    app.UseHsts();
+}
 
+// Redirect http:// to https:// (does nothing when no HTTPS port is configured, e.g.
+// inside a container where the platform handles HTTPS).
 app.UseHttpsRedirection();
 
 // Serves files from wwwroot, e.g. uploaded event images at /uploads/events/xyz.png.
@@ -187,9 +263,14 @@ app.UseCors(WebCorsPolicy);
 
 // Order matters: first find out WHO the user is, then check WHAT they may do.
 app.UseAuthentication();
+app.UseMiddleware<UserLogContextMiddleware>(); // after authentication: now we know the user id
+app.UseRateLimiter(); // after authentication: per-user limits need the user id
 app.UseAuthorization();
 
 app.MapControllers();
+
+// /health/live and /health/ready (no rate limiting, no login).
+app.MapTicketFlowHealthChecks();
 
 // Live update endpoints (SignalR hubs).
 app.MapHub<EventsHub>("/hubs/events");

@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TicketFlow.Api.Security;
 using TicketFlow.Api.Extensions;
 using TicketFlow.Application.CheckIns;
 using TicketFlow.Domain.Constants;
@@ -13,6 +15,7 @@ namespace TicketFlow.Api.Controllers;
 [ApiController]
 [Route("api/checkin")]
 [Authorize(Roles = $"{Roles.GateStaff},{Roles.Organizer},{Roles.Admin}")]
+[EnableRateLimiting(RateLimitingSetup.CheckIn)] // generous: a busy gate scans a ticket every second
 public class CheckInController : ControllerBase
 {
     private readonly ICheckInService _checkIns;

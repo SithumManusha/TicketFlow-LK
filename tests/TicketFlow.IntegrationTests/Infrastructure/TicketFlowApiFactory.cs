@@ -68,6 +68,10 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
         // is under their control (and no background thread changes data mid-test).
         builder.UseSetting("Hangfire:Enabled", "false");
 
+        // No rate limits in tests (50 parallel buyers share one "IP" here).
+        // RateLimitingTests turns them back on in its own copy of the API.
+        builder.UseSetting("RateLimiting:Enabled", "false");
+
         builder.ConfigureTestServices(services =>
         {
             // Never send real email: record it so tests can check what was "sent".

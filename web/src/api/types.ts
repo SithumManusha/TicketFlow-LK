@@ -103,6 +103,52 @@ export type Order = {
 
 export type Checkout = { checkoutUrl: string; sessionId: string; expiresAt: string }
 
+export type TicketStatus = 'Valid' | 'Used' | 'Cancelled'
+
+export type MyTicket = {
+  id: string
+  orderId: string
+  eventId: string
+  eventTitle: string
+  startsAt: string
+  endsAt: string
+  venue: string
+  city: string
+  ticketTypeName: string
+  status: TicketStatus
+  issuedAt: string
+  usedAt: string | null
+}
+
+export type OrganizerRequestStatus = 'Pending' | 'Approved' | 'Rejected'
+
+export type OrganizerRequest = {
+  userId: string
+  email: string
+  fullName: string
+  orgName: string
+  phone: string
+  status: OrganizerRequestStatus
+  createdAt: string
+  reviewedAt: string | null
+  rejectionReason: string | null
+}
+
+export type EventStaffResult = { eventId: string; userId: string; email: string; roleGranted: boolean; alreadyAssigned: boolean }
+
+export type CheckInCount = { eventId: string; checkedIn: number; ticketsIssued: number }
+
+/** Body for creating/updating an event (times in UTC ISO format). */
+export type EventInput = {
+  categoryId: number
+  title: string
+  description: string
+  city: string
+  venue: string
+  startsAt: string
+  endsAt: string
+}
+
 /** Who is logged in (read from the access token's claims). */
 export type CurrentUser = {
   id: string

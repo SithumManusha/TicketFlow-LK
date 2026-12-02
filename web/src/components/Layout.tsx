@@ -34,10 +34,16 @@ export function Layout() {
               </NavLink>
             </>
           )}
-          {hasRole('Organizer') && (
+          {hasRole('Organizer') ? (
             <NavLink to="/organizer" className={linkClass}>
               Organizer
             </NavLink>
+          ) : (
+            user && (
+              <NavLink to="/become-organizer" className={linkClass}>
+                Sell tickets
+              </NavLink>
+            )
           )}
           {hasRole('GateStaff', 'Organizer', 'Admin') && (
             <NavLink to="/scan" className={linkClass}>

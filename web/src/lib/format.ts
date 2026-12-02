@@ -18,6 +18,20 @@ export function formatDateTime(iso: string) {
   })
 }
 
+/**
+ * <input type="datetime-local"> works with LOCAL time without a zone ("2027-01-10T19:00").
+ * The API wants UTC. These two convert between them using the browser's time zone.
+ */
+export function toLocalInputValue(iso: string) {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function fromLocalInputValue(value: string) {
+  return value ? new Date(value).toISOString() : ''
+}
+
 /** "09:41" countdown text from a number of seconds. */
 export function formatCountdown(totalSeconds: number) {
   const s = Math.max(0, Math.floor(totalSeconds))

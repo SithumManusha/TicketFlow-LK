@@ -13,7 +13,8 @@ public sealed record ReserveItem(Guid TicketTypeId, int Quantity);
 /// Body of POST /api/orders. Note there is NO price here: prices always come
 /// from the database, so a client can't decide what it pays.
 /// </summary>
-public sealed record ReserveRequest(IReadOnlyList<ReserveItem> Items);
+/// <param name="PromoCode">Optional discount code (case-insensitive). Invalid/expired/inactive → 400; used up → 409.</param>
+public sealed record ReserveRequest(IReadOnlyList<ReserveItem> Items, string? PromoCode = null);
 
 // ---------------------------------------------------------------- responses
 
@@ -22,9 +23,11 @@ public sealed record OrderItemDto(
 
 /// <summary>An order as returned by the API.</summary>
 /// <param name="ExpiresAt">Seats are held until this time (UTC) unless the order is paid.</param>
+/// <param name="TotalLkr">What the buyer pays (SubtotalLkr - DiscountLkr).</param>
 public sealed record OrderDto(
     Guid Id, Guid EventId, string EventTitle, OrderStatus Status, decimal TotalLkr,
-    DateTime CreatedAt, DateTime ExpiresAt, IReadOnlyList<OrderItemDto> Items);
+    DateTime CreatedAt, DateTime ExpiresAt, IReadOnlyList<OrderItemDto> Items,
+    decimal SubtotalLkr = 0, decimal DiscountLkr = 0, string? PromoCode = null);
 
 /// <summary>Response of POST /api/orders/{id}/checkout: send the buyer's browser to CheckoutUrl.</summary>
 /// <param name="ExpiresAt">The payment page (and the seat hold) end at this time (UTC).</param>
@@ -76,6 +79,9 @@ public sealed class ReserveRequestValidator : AbstractValidator<ReserveRequest>
                 .InclusiveBetween(1, MaxTicketsPerOrder)
                 .WithMessage($"Quantity must be between 1 and {MaxTicketsPerOrder}.");
         });
+
+        RuleFor(x => x.PromoCode).MaximumLength(TicketFlow.Domain.Entities.PromoCode.MaxCodeLength)
+            .WithMessage("That promo code is not valid.");
 
         // "When(...)" so these don't run (and crash) if Items is null.
         When(x => x.Items is { Count: > 0 }, () =>

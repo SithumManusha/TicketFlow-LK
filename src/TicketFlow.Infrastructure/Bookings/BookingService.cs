@@ -10,6 +10,7 @@ using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
 using TicketFlow.Domain.Exceptions;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Promotions;
 using TicketFlow.Infrastructure.Realtime;
 
 namespace TicketFlow.Infrastructure.Bookings;
@@ -54,18 +55,24 @@ public sealed class BookingService : IBookingService
     private readonly IPaymentGateway _payments;
     private readonly ILogger<BookingService> _logger;
     private readonly SeatAvailabilityPublisher _seats;
+    private readonly IQrSigner _qrSigner;
+    private readonly IBackgroundJobs _jobs;
 
     public BookingService(
         AppDbContext db,
         IValidator<ReserveRequest> validator,
         IPaymentGateway payments,
         SeatAvailabilityPublisher seats,
+        IQrSigner qrSigner,
+        IBackgroundJobs jobs,
         ILogger<BookingService> logger)
     {
         _db = db;
         _validator = validator;
         _payments = payments;
         _seats = seats;
+        _qrSigner = qrSigner;
+        _jobs = jobs;
         _logger = logger;
     }
 
@@ -158,12 +165,28 @@ public sealed class BookingService : IBookingService
         foreach (var stale in staleOrders)
         {
             stale.Expire(now);
+            await PromoCodeUsage.ReleaseAsync(_db, stale, cancellationToken); // its promo use comes back too
             foreach (var item in stale.Items)
             {
                 var staleTicketType = ticketTypes.SingleOrDefault(t => t.Id == item.TicketTypeId)
                     ?? await _db.TicketTypes.SingleAsync(t => t.Id == item.TicketTypeId, cancellationToken);
                 staleTicketType.Release(item.Quantity);
                 _staleReleasedTicketTypes.Add(item.TicketTypeId);
+            }
+        }
+
+        // Promo code (optional): must exist for THIS event and be active/in its date window.
+        // Loaded TRACKED: its UsedCount changes in the same transaction as the seat hold.
+        PromoCode? promo = null;
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            var code = PromoCode.Normalize(request.PromoCode);
+            promo = await _db.PromoCodes.SingleOrDefaultAsync(p => p.EventId == eventId && p.Code == code, cancellationToken);
+            var problem = promo is null ? "That promo code is not valid for this event." : promo.WhyNotUsable(now);
+            if (problem is not null)
+            {
+                _db.ChangeTracker.Clear(); // the stale-order changes above must not leak into a later save
+                return Result<OrderDto>.FieldError("PromoCode", problem);
             }
         }
 
@@ -188,6 +211,21 @@ public sealed class BookingService : IBookingService
         }
 
         var order = Order.CreatePending(userId, eventId, lines, now);
+        if (promo is not null)
+        {
+            try
+            {
+                promo.Redeem(); // UsedCount + 1, saved together with the seat hold below
+            }
+            catch (InvalidStateException ex)
+            {
+                _db.ChangeTracker.Clear();
+                return Result<OrderDto>.Failure(ErrorType.Conflict, ex.Message);
+            }
+
+            order.ApplyPromo(promo);
+        }
+
         _db.Orders.Add(order);
 
         // One SaveChanges = one transaction: INSERT order + items, UPDATE ticket_types ... WHERE xmin = ...
@@ -304,6 +342,7 @@ public sealed class BookingService : IBookingService
             .ToDictionaryAsync(t => t.Id, cancellationToken);
 
         order.Cancel(DateTime.UtcNow);
+        await PromoCodeUsage.ReleaseAsync(_db, order, cancellationToken); // the code can be used by someone else again
         foreach (var item in order.Items)
         {
             ticketTypes[item.TicketTypeId].Release(item.Quantity); // seats go back on sale
@@ -343,6 +382,12 @@ public sealed class BookingService : IBookingService
             return Result<CheckoutDto>.Success(new CheckoutDto(order.CheckoutUrl!, order.StripeSessionId!, order.ExpiresAt));
         }
 
+        // 100% discount: nothing to charge (Stripe can't take a zero payment), confirm it here.
+        if (order.IsFree)
+        {
+            return await CompleteFreeOrderAsync(userId, orderId, cancellationToken);
+        }
+
         if (!_payments.IsConfigured)
         {
             return Result<CheckoutDto>.Failure(ErrorType.Unavailable, "Payments are not configured.");
@@ -354,9 +399,17 @@ public sealed class BookingService : IBookingService
         var eventTitle = await _db.Events.Where(e => e.Id == order.EventId).Select(e => e.Title).SingleAsync(cancellationToken);
 
         // The amounts on the payment page come from the order (prices from our DB).
-        var lines = order.Items
-            .Select(i => new CheckoutLine($"{eventTitle} - {names[i.TicketTypeId]}", i.Quantity, i.UnitPriceLkr))
-            .ToList();
+        // With a promo code we send ONE line with the discounted total, so Stripe's
+        // amount_total is exactly order.TotalLkr (the webhook compares the two). Spreading
+        // a discount over several lines could be off by a cent after rounding.
+        var lines = order.DiscountLkr > 0
+            ? new List<CheckoutLine>
+            {
+                new($"{eventTitle} - {order.Items.Sum(i => i.Quantity)} ticket(s), promo {order.PromoCode} (-{order.DiscountLkr:0.00} LKR)", 1, order.TotalLkr)
+            }
+            : order.Items
+                .Select(i => new CheckoutLine($"{eventTitle} - {names[i.TicketTypeId]}", i.Quantity, i.UnitPriceLkr))
+                .ToList();
 
         var expiresAt = RoundUpToFiveMinutes(now.Add(CheckoutLifetime));
 
@@ -379,6 +432,53 @@ public sealed class BookingService : IBookingService
             session.SessionId, orderId, order.ExpiresAt);
 
         return Result<CheckoutDto>.Success(new CheckoutDto(session.Url, session.SessionId, order.ExpiresAt));
+    }
+
+    // ===================================================================== Free orders
+
+    /// <summary>
+    /// A 100%-off order: move the held seats to sold, mark it paid and issue the
+    /// tickets in one transaction (same steps as the Stripe webhook), then queue the email.
+    /// Uses the optimistic retry loop because it updates ticket_types.
+    /// </summary>
+    private async Task<Result<CheckoutDto>> CompleteFreeOrderAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
+    {
+        var result = await OptimisticRetry.ExecuteAsync(
+            _db, _logger, $"Free order {orderId}",
+            attempt: async () =>
+            {
+                var now = DateTime.UtcNow;
+                var order = await _db.Orders.Include(o => o.Items).SingleAsync(o => o.Id == orderId && o.UserId == userId, cancellationToken);
+                if (order.Status != OrderStatus.Pending || order.IsExpired(now))
+                {
+                    return Result<CheckoutDto>.Failure(ErrorType.Conflict, "This order can no longer be confirmed.");
+                }
+
+                var ids = order.Items.Select(i => i.TicketTypeId).ToList();
+                var ticketTypes = await _db.TicketTypes.Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, cancellationToken);
+                foreach (var item in order.Items)
+                {
+                    ticketTypes[item.TicketTypeId].ConfirmSale(item.Quantity);
+                    for (var seat = 0; seat < item.Quantity; seat++)
+                    {
+                        _db.Tickets.Add(Ticket.Issue(order.Id, order.EventId, item.TicketTypeId, order.UserId, now, _qrSigner.Sign));
+                    }
+                }
+
+                order.MarkPaid($"free-{order.Id:N}", now);
+                await _db.SaveChangesAsync(cancellationToken);
+                return Result<CheckoutDto>.Success(new CheckoutDto($"/checkout/success?orderId={order.Id}", "free", now));
+            },
+            onGiveUp: () => Result<CheckoutDto>.Failure(ErrorType.Conflict, TooBusy),
+            cancellationToken);
+
+        if (result.Succeeded)
+        {
+            _jobs.EnqueueTicketEmail(orderId);
+            _logger.LogInformation("Order {OrderId} was free (100% promo): confirmed without Stripe", orderId);
+        }
+
+        return result;
     }
 
     // ===================================================================== helpers
@@ -406,5 +506,6 @@ public sealed class BookingService : IBookingService
             order.Items.Select(i => new OrderItemDto(
                 i.TicketTypeId,
                 ticketTypeNames.TryGetValue(i.TicketTypeId, out var name) ? name : string.Empty,
-                i.Quantity, i.UnitPriceLkr, i.LineTotalLkr)).ToList());
+                i.Quantity, i.UnitPriceLkr, i.LineTotalLkr)).ToList(),
+            order.SubtotalLkr, order.DiscountLkr, order.PromoCode);
 }

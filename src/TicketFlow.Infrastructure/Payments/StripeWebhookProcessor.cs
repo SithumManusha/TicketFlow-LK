@@ -11,6 +11,7 @@ using TicketFlow.Domain.Enums;
 // Our domain also has an "Event" class (concerts etc.); here "Event" means a Stripe event.
 using Event = Stripe.Event;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Promotions;
 using TicketFlow.Infrastructure.Realtime;
 
 namespace TicketFlow.Infrastructure.Payments;
@@ -243,6 +244,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
                 _ticketTypesWithSeatChanges.Add(item.TicketTypeId); // fewer seats left now
             }
 
+            await PromoCodeUsage.ReclaimAsync(_db, order, cancellationToken); // its use was given back at cancel/expiry
             order.MarkPaid(paymentIntentId, now);
             OnOrderPaid(order, now);
             _logger.LogWarning("Late payment for {Status} order {OrderId}: seats were still free, so the order is now Paid", "previously " + order.Status, order.Id);
@@ -277,6 +279,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
 
         var ticketTypes = await LoadTicketTypesAsync(order, cancellationToken);
         order.Cancel(now);
+        await PromoCodeUsage.ReleaseAsync(_db, order, cancellationToken); // promo use comes back
         foreach (var item in order.Items)
         {
             ticketTypes[item.TicketTypeId].Release(item.Quantity); // seats back on sale

@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
+using TicketFlow.Application.Common;
 using Microsoft.AspNetCore.Mvc;
 using TicketFlow.Api.Contracts;
 using TicketFlow.Api.Extensions;
@@ -24,12 +27,73 @@ public class OrganizerEventsController : ControllerBase
 {
     private readonly IOrganizerEventService _events;
     private readonly ICheckInService _checkIns;
+    private readonly IOrganizerReportService _reports;
 
-    public OrganizerEventsController(IOrganizerEventService events, ICheckInService checkIns)
+    public OrganizerEventsController(IOrganizerEventService events, ICheckInService checkIns, IOrganizerReportService reports)
     {
         _events = events;
         _checkIns = checkIns;
+        _reports = reports;
     }
+
+    /// <summary>Sales dashboard: totals, per ticket type, and sales per day (last 30 days, Sri Lanka time).</summary>
+    [HttpGet("events/{id:guid}/stats")]
+    [ProducesResponseType(typeof(EventStatsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Stats(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _reports.GetStatsAsync(User.GetUserId(), id, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
+    }
+
+    /// <summary>Ticket holders, searchable by name/email, one page at a time.</summary>
+    [HttpGet("events/{id:guid}/attendees")]
+    [ProducesResponseType(typeof(PagedResult<AttendeeDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Attendees(Guid id, [FromQuery] AttendeeQuery query, CancellationToken cancellationToken)
+    {
+        var result = await _reports.GetAttendeesAsync(User.GetUserId(), id, query, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
+    }
+
+    /// <summary>
+    /// All ticket holders as a CSV file (opens in Excel). The file is STREAMED: rows are
+    /// written to the response as they come out of the database, never all in memory.
+    /// </summary>
+    [HttpGet("events/{id:guid}/attendees.csv")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AttendeesCsv(Guid id, CancellationToken cancellationToken)
+    {
+        var export = await _reports.GetAttendeeExportAsync(User.GetUserId(), id, cancellationToken);
+        if (!export.Succeeded)
+        {
+            return this.Failure(export);
+        }
+
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"{export.Value!.FileName}\"";
+
+        // UTF-8 "BOM" (3 bytes) first: without it Excel guesses the wrong encoding and
+        // Sinhala/Tamil names turn into garbage characters.
+        await Response.Body.WriteAsync(Encoding.UTF8.GetPreamble(), cancellationToken);
+
+        await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true);
+        await writer.WriteAsync(Csv.Row("Holder name", "Email", "Ticket type", "Order id", "Ticket id", "Paid at (Sri Lanka time)", "Checked in at (Sri Lanka time)"));
+
+        await foreach (var a in export.Value.Rows.WithCancellation(cancellationToken))
+        {
+            await writer.WriteAsync(Csv.Row(a.HolderName, a.Email, a.TicketType, a.OrderId.ToString(), a.TicketId.ToString(),
+                FormatSriLanka(a.PaidAt), FormatSriLanka(a.CheckedInAt)));
+        }
+
+        await writer.FlushAsync(cancellationToken);
+        return new EmptyResult(); // we already wrote the whole response
+    }
+
+    private static string FormatSriLanka(DateTime? utc) =>
+        utc is null ? string.Empty : (utc.Value + SalesSeries.SriLankaOffset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>How many people have been checked in so far (and how many tickets exist).</summary>
     [HttpGet("events/{id:guid}/checkins/count")]

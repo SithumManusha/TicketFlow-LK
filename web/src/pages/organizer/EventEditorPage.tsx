@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { Alert, Field, PageTitle, Spinner } from '../../components/Ui'
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/format'
 import { CheckInPanel, ImagePanel, StaffPanel } from './EventExtrasPanels'
+import { AttendeesPanel, SalesPanel } from './SalesPanels'
 import { TicketTypesPanel } from './TicketTypesPanel'
 
 /**
@@ -36,6 +37,9 @@ export function EventEditorPage() {
         {event.data && <StatusBadge status={event.data.status} />}
       </div>
 
+      {/* Sales dashboard first: it's what organizers look at most once an event is live. */}
+      {event.data && event.data.status !== 'Draft' && <SalesPanel eventId={event.data.id} />}
+
       {/* "key" resets the form when switching between events. */}
       <EventDetailsForm key={id ?? 'new'} existing={event.data} />
 
@@ -48,6 +52,7 @@ export function EventEditorPage() {
             <StaffPanel eventId={event.data.id} />
           </div>
           <CheckInPanel eventId={event.data.id} />
+          <AttendeesPanel eventId={event.data.id} eventTitle={event.data.title} />
         </>
       )}
     </div>

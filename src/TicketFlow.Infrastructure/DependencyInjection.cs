@@ -90,6 +90,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IOrganizerEventService, OrganizerEventService>();
         services.AddScoped<IEventCatalogService, EventCatalogService>();
+        services.AddScoped<IOrganizerReportService, OrganizerReportService>();
         services.AddScoped<IBookingService, BookingService>();
 
         // Payments: Stripe settings ("Stripe" section; keys only in user-secrets / env vars).

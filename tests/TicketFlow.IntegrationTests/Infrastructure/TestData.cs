@@ -157,6 +157,18 @@ public static class TestData
         return tickets;
     }
 
+    /// <summary>Changes a user's display name and email (e.g. to test CSV escaping).</summary>
+    public static async Task SetNameAndEmailAsync(this TicketFlowApiFactory factory, Guid userId, string fullName, string email)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.SingleAsync(u => u.Id == userId);
+        user.FullName = fullName;
+        user.Email = email;
+        user.NormalizedEmail = email.ToUpperInvariant();
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>All tickets issued for an order.</summary>
     public static async Task<List<Ticket>> GetTicketsForOrderAsync(this TicketFlowApiFactory factory, Guid orderId)
     {

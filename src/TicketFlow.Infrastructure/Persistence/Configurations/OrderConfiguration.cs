@@ -8,6 +8,9 @@ namespace TicketFlow.Infrastructure.Persistence.Configurations;
 /// <summary>Maps Order to "orders" and OrderItem to "order_items".</summary>
 public class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
+    /// <summary>Name of the partial unique index; BookingService recognises it in error messages.</summary>
+    public const string PendingOrderPerUserAndEventIndex = "ux_orders_one_pending_per_user_event";
+
     public void Configure(EntityTypeBuilder<Order> builder)
     {
         builder.ToTable("orders");
@@ -26,6 +29,15 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         // "My orders" and "does this user already have a pending order?"
         builder.HasIndex(o => new { o.UserId, o.Status });
+
+        // At most ONE Pending order per user per event, enforced by PostgreSQL itself
+        // (a "partial" unique index: it only covers rows WHERE Status = 'Pending').
+        // The C# check in BookingService catches the normal case; this catches two
+        // requests from the same user arriving at the exact same moment (Day 9 gap).
+        builder.HasIndex(o => new { o.UserId, o.EventId })
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Pending'")
+            .HasDatabaseName(PendingOrderPerUserAndEventIndex);
         // The Day 20 job: "find Pending orders whose ExpiresAt has passed".
         builder.HasIndex(o => new { o.Status, o.ExpiresAt });
 

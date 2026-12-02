@@ -333,6 +333,9 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -345,6 +348,9 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<string>("StripeSessionId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("TicketsEmailedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("TotalLkr")
                         .HasPrecision(10, 2)
@@ -361,6 +367,11 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "ExpiresAt");
+
+                    b.HasIndex("UserId", "EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_orders_one_pending_per_user_event")
+                        .HasFilter("\"Status\" = 'Pending'");
 
                     b.HasIndex("UserId", "Status");
 

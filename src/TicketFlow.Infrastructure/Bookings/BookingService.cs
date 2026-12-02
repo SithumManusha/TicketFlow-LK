@@ -1,6 +1,8 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using TicketFlow.Infrastructure.Persistence.Configurations;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Bookings;
 using TicketFlow.Application.Common;
@@ -34,6 +36,10 @@ public sealed class BookingService : IBookingService
 {
     private const string OrderNotFound = "Order not found.";
     private const string TooBusy = "Too many people are buying right now, please try again.";
+    private const string AlreadyPending = "You already have a pending order for this event. Pay for it or cancel it first.";
+
+    // Ticket types whose seats came back because this buyer's own old hold was expired inline.
+    private readonly List<Guid> _staleReleasedTicketTypes = new();
 
     /// <summary>
     /// Stripe requires a checkout session to stay open at least 30 minutes.
@@ -75,14 +81,18 @@ public sealed class BookingService : IBookingService
 
         var result = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Reserve for user {userId}",
-            attempt: () => TryReserveOnceAsync(userId, request, cancellationToken),
+            attempt: () =>
+            {
+                _staleReleasedTicketTypes.Clear(); // each retry starts from scratch
+                return TryReserveOnceAsync(userId, request, cancellationToken);
+            },
             onGiveUp: () => Result<OrderDto>.Failure(ErrorType.Conflict, TooBusy),
             cancellationToken);
 
         // Saved: tell everyone looking at this event how many seats are left now.
         if (result.Succeeded)
         {
-            await _seats.PublishAsync(request.Items.Select(i => i.TicketTypeId), cancellationToken);
+            await _seats.PublishAsync(request.Items.Select(i => i.TicketTypeId).Concat(_staleReleasedTicketTypes), cancellationToken);
         }
 
         return result;
@@ -134,8 +144,27 @@ public sealed class BookingService : IBookingService
             cancellationToken);
         if (hasPendingOrder)
         {
-            return Result<OrderDto>.Failure(ErrorType.Conflict,
-                "You already have a pending order for this event. Pay for it or cancel it first.");
+            return Result<OrderDto>.Failure(ErrorType.Conflict, AlreadyPending);
+        }
+
+        // This buyer's OWN old hold for this event may have run out without the background
+        // job having cleaned it up yet (it runs every minute). Expire it right here and give
+        // its seats back, otherwise the "one Pending order per user/event" index would block
+        // the new order. Same transaction as the new order, so it's all-or-nothing.
+        var staleOrders = await _db.Orders
+            .Include(o => o.Items)
+            .Where(o => o.UserId == userId && o.EventId == eventId && o.Status == OrderStatus.Pending && o.ExpiresAt <= now)
+            .ToListAsync(cancellationToken);
+        foreach (var stale in staleOrders)
+        {
+            stale.Expire(now);
+            foreach (var item in stale.Items)
+            {
+                var staleTicketType = ticketTypes.SingleOrDefault(t => t.Id == item.TicketTypeId)
+                    ?? await _db.TicketTypes.SingleAsync(t => t.Id == item.TicketTypeId, cancellationToken);
+                staleTicketType.Release(item.Quantity);
+                _staleReleasedTicketTypes.Add(item.TicketTypeId);
+            }
         }
 
         // Hold the seats (domain rule: never more than Available).
@@ -162,7 +191,20 @@ public sealed class BookingService : IBookingService
         _db.Orders.Add(order);
 
         // One SaveChanges = one transaction: INSERT order + items, UPDATE ticket_types ... WHERE xmin = ...
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: OrderConfiguration.PendingOrderPerUserAndEventIndex
+        })
+        {
+            // The same user sent two orders at the same moment and the other one won.
+            _db.ChangeTracker.Clear();
+            return Result<OrderDto>.Failure(ErrorType.Conflict, AlreadyPending);
+        }
 
         return Result<OrderDto>.Success(ToDto(order, evt.Title, ticketTypes.ToDictionary(t => t.Id, t => t.Name)));
     }

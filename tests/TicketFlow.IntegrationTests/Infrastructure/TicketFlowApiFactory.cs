@@ -64,34 +64,68 @@ public sealed class TicketFlowApiFactory : WebApplicationFactory<Program>, IAsyn
         // Random QR signing key for this test run.
         builder.UseSetting("Qr:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
+        // No Hangfire server in tests: tests call the job classes directly, so timing
+        // is under their control (and no background thread changes data mid-test).
+        builder.UseSetting("Hangfire:Enabled", "false");
+
         builder.ConfigureTestServices(services =>
         {
-            // Don't try to send real email during tests.
+            // Never send real email: record it so tests can check what was "sent".
             services.RemoveAll<IEmailSender>();
-            services.AddSingleton<IEmailSender, NoOpEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
 
             // Never call the real Stripe: use the recording fake instead.
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton(Payments);
             services.AddSingleton<IPaymentGateway>(Payments);
+
+            // Record queued background jobs instead of running them.
+            services.RemoveAll<IBackgroundJobs>();
+            services.AddSingleton<IBackgroundJobs>(Jobs);
         });
     }
 
     /// <summary>The fake Stripe used by the API in tests; tests inspect what it recorded.</summary>
     public FakePaymentGateway Payments { get; } = new();
 
+    /// <summary>Every email the API "sent" during the tests.</summary>
+    public CapturingEmailSender Emails { get; } = new();
+
+    /// <summary>Every background job the API queued during the tests.</summary>
+    public RecordingBackgroundJobs Jobs { get; } = new();
+
     async Task IAsyncLifetime.DisposeAsync()
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
     }
+}
 
-    /// <summary>An email sender that does nothing (tests don't need real emails).</summary>
-    private sealed class NoOpEmailSender : IEmailSender
+/// <summary>An email sender that only records emails (thread-safe).</summary>
+public sealed class CapturingEmailSender : IEmailSender
+{
+    public sealed record SentEmail(string To, string Subject, string Html, IReadOnlyList<EmailAttachment> Attachments);
+
+    public System.Collections.Concurrent.ConcurrentBag<SentEmail> Sent { get; } = new();
+
+    public Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
+        SendAsync(to, subject, htmlBody, Array.Empty<EmailAttachment>(), cancellationToken);
+
+    public Task SendAsync(string to, string subject, string htmlBody, IReadOnlyList<EmailAttachment> attachments, CancellationToken cancellationToken = default)
     {
-        public Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        Sent.Add(new SentEmail(to, subject, htmlBody, attachments));
+        return Task.CompletedTask;
     }
+
+    public List<SentEmail> To(string email) => Sent.Where(e => e.To == email).ToList();
+}
+
+/// <summary>Records queued jobs instead of running them.</summary>
+public sealed class RecordingBackgroundJobs : IBackgroundJobs
+{
+    public System.Collections.Concurrent.ConcurrentBag<Guid> TicketEmailsQueued { get; } = new();
+
+    public void EnqueueTicketEmail(Guid orderId) => TicketEmailsQueued.Add(orderId);
 }
 
 /// <summary>

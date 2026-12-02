@@ -68,6 +68,20 @@ builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+// CORS: the React app runs on a different origin (http://localhost:5173) than the API
+// (http://localhost:5107), so the browser blocks its requests unless the API says
+// "this origin is allowed". Origins come from config ("Cors:AllowedOrigins"), so
+// production can list its real domain. AllowCredentials is needed by SignalR's
+// negotiate request; it requires an explicit origin list (never "*").
+const string WebCorsPolicy = "web";
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options => options.AddPolicy(WebCorsPolicy, policy => policy
+    .WithOrigins(allowedOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()
+    .WithExposedHeaders("Location")));
+
 builder.Services.AddControllers()
     // Send/receive enums as text ("Pending") instead of numbers (0).
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -139,6 +153,10 @@ app.UseHttpsRedirection();
 
 // Serves files from wwwroot, e.g. uploaded event images at /uploads/events/xyz.png.
 app.UseStaticFiles();
+
+// CORS must run before authentication so browser "preflight" (OPTIONS) requests,
+// which carry no token, get their CORS answer instead of a 401.
+app.UseCors(WebCorsPolicy);
 
 // Order matters: first find out WHO the user is, then check WHAT they may do.
 app.UseAuthentication();

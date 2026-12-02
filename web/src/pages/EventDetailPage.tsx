@@ -5,6 +5,8 @@ import { api, ApiError } from '../api/client'
 import type { EventDetail, Order } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { EventImage, SeatsBadge } from '../components/EventCard'
+import { LiveDot } from '../components/LiveDot'
+import { useLiveSeats } from '../components/useLive'
 import { Alert, Spinner } from '../components/Ui'
 import { formatDateTime, formatLkr } from '../lib/format'
 
@@ -24,6 +26,9 @@ export function EventDetailPage() {
     queryKey: ['event', id],
     queryFn: () => api<EventDetail>(`/api/events/${id}`, { auth: false }),
   })
+
+  // Seats left update by themselves while this page is open (SignalR).
+  const live = useLiveSeats(id)
 
   const reserve = useMutation({
     mutationFn: () =>
@@ -73,7 +78,9 @@ export function EventDetailPage() {
 
       <aside className="card h-fit space-y-4 p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">Tickets</h2>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            Tickets <LiveDot live={live} />
+          </h2>
           <SeatsBadge seatsLeft={seatsLeft} />
         </div>
 

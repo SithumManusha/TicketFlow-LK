@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { CheckInCount, EventDetail, EventStaffResult } from '../../api/types'
 import { EventImage } from '../../components/EventCard'
+import { LiveDot } from '../../components/LiveDot'
+import { useLiveCheckIns } from '../../components/useLive'
 import { Alert } from '../../components/Ui'
 
 /** Upload/replace the cover image (JPG/PNG/WebP, max 2 MB; the API checks the real file type). */
@@ -70,17 +72,20 @@ export function StaffPanel({ eventId }: { eventId: string }) {
   )
 }
 
-/** How many people are in. (Day 19 makes this update live.) */
+/** How many people are in, updated live as gate staff scan tickets (SignalR). */
 export function CheckInPanel({ eventId }: { eventId: string }) {
   const count = useQuery({
     queryKey: ['checkin-count', eventId],
     queryFn: () => api<CheckInCount>(`/api/organizer/events/${eventId}/checkins/count`),
   })
+  const live = useLiveCheckIns(eventId)
 
   return (
     <div className="card flex items-center justify-between p-6">
       <div>
-        <h2 className="text-lg font-bold">Check-ins</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          Check-ins <LiveDot live={live} />
+        </h2>
         <p className="text-sm text-slate-600">People scanned in at the gate</p>
       </div>
       <p className="text-3xl font-extrabold tabular-nums text-indigo-700">

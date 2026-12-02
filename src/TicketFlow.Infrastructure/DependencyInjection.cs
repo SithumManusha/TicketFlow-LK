@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketFlow.Application.CheckIns;
 using TicketFlow.Infrastructure.CheckIns;
+using TicketFlow.Infrastructure.Realtime;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
 using TicketFlow.Application.Bookings;
@@ -108,6 +109,7 @@ public static class DependencyInjection
         // Live updates: "do nothing" by default. The API replaces this with SignalR.
         // TryAdd = only if nobody registered one already.
         services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
+        services.AddScoped<SeatAvailabilityPublisher>();
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

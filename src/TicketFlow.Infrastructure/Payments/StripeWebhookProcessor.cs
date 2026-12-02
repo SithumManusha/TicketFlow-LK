@@ -11,6 +11,7 @@ using TicketFlow.Domain.Enums;
 // Our domain also has an "Event" class (concerts etc.); here "Event" means a Stripe event.
 using Event = Stripe.Event;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Realtime;
 
 namespace TicketFlow.Infrastructure.Payments;
 
@@ -54,19 +55,25 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
     private readonly IPaymentGateway _payments;
     private readonly IQrSigner _qrSigner;
     private readonly StripeOptions _options;
+    private readonly SeatAvailabilityPublisher _seats;
     private readonly ILogger<StripeWebhookProcessor> _logger;
+
+    // Filled during one processing attempt, used AFTER the transaction commits.
+    private readonly HashSet<Guid> _ticketTypesWithSeatChanges = new();
 
     public StripeWebhookProcessor(
         AppDbContext db,
         IPaymentGateway payments,
         IQrSigner qrSigner,
         IOptions<StripeOptions> options,
+        SeatAvailabilityPublisher seats,
         ILogger<StripeWebhookProcessor> logger)
     {
         _db = db;
         _payments = payments;
         _qrSigner = qrSigner;
         _options = options.Value;
+        _seats = seats;
         _logger = logger;
     }
 
@@ -96,17 +103,26 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         }
 
         // 2. Handle it exactly once, retrying if buyers are updating the same seats.
-        return await OptimisticRetry.ExecuteAsync(
+        var outcome = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Stripe event {stripeEvent.Id}",
             attempt: () => ProcessOnceAsync(stripeEvent, cancellationToken),
             // Let Stripe retry later (500) rather than lose a payment.
             onGiveUp: () => throw new InvalidOperationException($"Could not process Stripe event {stripeEvent.Id} because of repeated conflicts."),
             cancellationToken);
+
+        // 3. Only after the commit: push the new seat numbers to open event pages.
+        if (outcome == WebhookOutcome.Processed)
+        {
+            await _seats.PublishAsync(_ticketTypesWithSeatChanges, cancellationToken);
+        }
+
+        return outcome;
     }
 
     private async Task<WebhookOutcome> ProcessOnceAsync(Event stripeEvent, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
+        _ticketTypesWithSeatChanges.Clear(); // a retried attempt starts from scratch
 
         // Everything below happens in ONE transaction (see class comment).
         // If we leave this method without CommitAsync, disposing it rolls everything back.
@@ -210,6 +226,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
             {
                 ticketTypes[item.TicketTypeId].Hold(item.Quantity);
                 ticketTypes[item.TicketTypeId].ConfirmSale(item.Quantity);
+                _ticketTypesWithSeatChanges.Add(item.TicketTypeId); // fewer seats left now
             }
 
             order.MarkPaid(paymentIntentId, now);
@@ -249,6 +266,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         foreach (var item in order.Items)
         {
             ticketTypes[item.TicketTypeId].Release(item.Quantity); // seats back on sale
+            _ticketTypesWithSeatChanges.Add(item.TicketTypeId);
         }
 
         _logger.LogInformation("Checkout {SessionId} expired: order {OrderId} cancelled and seats released", session.Id, order.Id);

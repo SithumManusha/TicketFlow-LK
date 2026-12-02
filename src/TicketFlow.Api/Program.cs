@@ -4,8 +4,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketFlow.Api.Middleware;
+using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
+using TicketFlow.Application.Abstractions;
 using TicketFlow.Infrastructure;
 using TicketFlow.Infrastructure.Identity;
 using TicketFlow.Infrastructure.Persistence.Seed;
@@ -58,7 +61,29 @@ builder.Services
             NameClaimType = "name",
             RoleClaimType = JwtTokenService.RoleClaimType
         };
+
+        // SignalR: browsers can't add an Authorization header to a WebSocket, so the
+        // SignalR client sends the token as "?access_token=..." instead. We accept it
+        // ONLY for /hubs/... URLs, so normal API calls still require the header
+        // (tokens in URLs can end up in logs, so we keep that to the minimum).
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
+
+// SignalR (live updates) + our IRealtimeNotifier that uses it. Replace() swaps out the
+// "do nothing" notifier the Infrastructure layer registered by default.
+builder.Services.AddSignalR();
+builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifier, SignalRRealtimeNotifier>());
 
 // Authorization: decides what an authenticated user may do ([Authorize], roles, policies).
 builder.Services.AddAuthorization();
@@ -163,6 +188,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Live update endpoints (SignalR hubs).
+app.MapHub<EventsHub>("/hubs/events");
+app.MapHub<CheckInsHub>("/hubs/checkins");
 
 app.Run();
 

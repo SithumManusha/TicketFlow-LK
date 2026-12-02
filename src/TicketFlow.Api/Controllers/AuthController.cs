@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TicketFlow.Api.Security;
 using TicketFlow.Api.Extensions;
 using TicketFlow.Application.Auth;
 
@@ -26,6 +28,7 @@ public class AuthController : ControllerBase
     /// <response code="201">Account created; check your inbox (Mailpit in development).</response>
     /// <response code="400">Validation failed (weak password, duplicate email, ...).</response>
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimitingSetup.Register)] // stops sign-up spam from one IP
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken)
@@ -47,6 +50,7 @@ public class AuthController : ControllerBase
     /// <response code="200">Always the same message, whether or not the email exists, so this
     /// endpoint can't be used to find out who has an account.</response>
     [HttpPost("resend-confirmation")]
+    [EnableRateLimiting(RateLimitingSetup.ResendConfirmation)] // stops using us to email-bomb someone
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResendConfirmation(ResendConfirmationRequest request, CancellationToken cancellationToken)
     {
@@ -99,6 +103,7 @@ public class AuthController : ControllerBase
     /// <response code="401">Wrong email or password.</response>
     /// <response code="403">Password correct, but the email is not confirmed yet.</response>
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitingSetup.Login)] // stops password guessing (plus Identity's account lockout)
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -112,6 +117,7 @@ public class AuthController : ControllerBase
     /// <response code="200">New access token + new refresh token.</response>
     /// <response code="401">Unknown, expired, revoked or reused refresh token.</response>
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimitingSetup.Refresh)]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)

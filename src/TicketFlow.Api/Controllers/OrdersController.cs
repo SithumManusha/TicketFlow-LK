@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TicketFlow.Api.Security;
 using TicketFlow.Api.Extensions;
 using TicketFlow.Application.Bookings;
 
@@ -12,6 +14,7 @@ namespace TicketFlow.Api.Controllers;
 [ApiController]
 [Route("api/orders")]
 [Authorize]
+[EnableRateLimiting(RateLimitingSetup.Orders)] // per user: a short burst is fine, a flood is not
 public class OrdersController : ControllerBase
 {
     private readonly IBookingService _bookings;

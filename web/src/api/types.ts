@@ -138,6 +138,18 @@ export type EventStaffResult = { eventId: string; userId: string; email: string;
 
 export type CheckInCount = { eventId: string; checkedIn: number; ticketsIssued: number }
 
+export type CheckInResult = 'Valid' | 'AlreadyUsed' | 'Invalid' | 'WrongEvent' | 'NotAllowed'
+
+export type CheckInResponse = {
+  result: CheckInResult
+  message: string
+  ticketType: string | null
+  holderName: string | null
+  usedAt: string | null
+}
+
+export type ScannableEvent = { id: string; title: string; startsAt: string; venue: string; city: string }
+
 /** Body for creating/updating an event (times in UTC ISO format). */
 export type EventInput = {
   categoryId: number

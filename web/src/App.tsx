@@ -15,6 +15,7 @@ import { OrganizerEventsPage } from './pages/organizer/OrganizerEventsPage'
 import { PayOrderPage } from './pages/PayOrderPage'
 import { RegisterDonePage } from './pages/RegisterDonePage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ScanPage } from './pages/ScanPage'
 
 /** All the pages of the app and their URLs. */
 export default function App() {
@@ -39,6 +40,9 @@ export default function App() {
         <Route path="organizer" element={<RequireAuth roles={['Organizer']}><OrganizerEventsPage /></RequireAuth>} />
         <Route path="organizer/events/new" element={<RequireAuth roles={['Organizer']}><EventEditorPage /></RequireAuth>} />
         <Route path="organizer/events/:id" element={<RequireAuth roles={['Organizer']}><EventEditorPage /></RequireAuth>} />
+
+        {/* Gate scanner */}
+        <Route path="scan" element={<RequireAuth roles={['GateStaff', 'Organizer', 'Admin']}><ScanPage /></RequireAuth>} />
 
         {/* Admin */}
         <Route path="admin" element={<RequireAuth roles={['Admin']}><AdminPage /></RequireAuth>} />

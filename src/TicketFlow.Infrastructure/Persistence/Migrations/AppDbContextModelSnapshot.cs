@@ -324,6 +324,10 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("DiscountLkr")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
 
@@ -332,6 +336,13 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PromoCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid?>("PromoCodeId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime?>("ReminderSentAt")
                         .HasColumnType("timestamp with time zone");
@@ -349,6 +360,10 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<decimal>("SubtotalLkr")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<DateTime?>("TicketsEmailedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -362,6 +377,8 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EventId");
+
+                    b.HasIndex("PromoCodeId");
 
                     b.HasIndex("StripeSessionId")
                         .IsUnique();
@@ -440,6 +457,66 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("organizer_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("TicketFlow.Domain.Entities.PromoCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AmountOffLkr")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MaxUses")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PercentOff")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UsedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ValidFrom")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ValidTo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_promo_codes_event_code");
+
+                    b.ToTable("promo_codes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_promo_codes_one_discount", "(\"PercentOff\" IS NULL) <> (\"AmountOffLkr\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_promo_codes_percent", "\"PercentOff\" IS NULL OR \"PercentOff\" BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_promo_codes_used", "\"UsedCount\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("TicketFlow.Domain.Entities.Ticket", b =>
@@ -776,6 +853,11 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TicketFlow.Domain.Entities.PromoCode", null)
+                        .WithMany()
+                        .HasForeignKey("PromoCodeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TicketFlow.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -803,6 +885,15 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.HasOne("TicketFlow.Infrastructure.Identity.ApplicationUser", null)
                         .WithOne()
                         .HasForeignKey("TicketFlow.Domain.Entities.OrganizerProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TicketFlow.Domain.Entities.PromoCode", b =>
+                {
+                    b.HasOne("TicketFlow.Domain.Entities.Event", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

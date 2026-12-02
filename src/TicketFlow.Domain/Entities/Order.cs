@@ -32,8 +32,19 @@ public class Order
 
     public OrderStatus Status { get; private set; }
 
-    /// <summary>Sum of all line totals, in LKR.</summary>
+    /// <summary>Sum of all line totals before any discount, in LKR.</summary>
+    public decimal SubtotalLkr { get; private set; }
+
+    /// <summary>Promo code discount in LKR (0 when no code was used).</summary>
+    public decimal DiscountLkr { get; private set; }
+
+    /// <summary>What the buyer pays: SubtotalLkr - DiscountLkr. Stripe must charge exactly this.</summary>
     public decimal TotalLkr { get; private set; }
+
+    /// <summary>The promo code used, if any (its id, and the text as it was at the time).</summary>
+    public Guid? PromoCodeId { get; private set; }
+
+    public string? PromoCode { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
 
@@ -143,9 +154,30 @@ public class Order
             order._items.Add(new OrderItem(order.Id, line.TicketTypeId, line.Quantity, line.UnitPriceLkr));
         }
 
-        order.TotalLkr = order._items.Sum(i => i.LineTotalLkr);
+        order.SubtotalLkr = order._items.Sum(i => i.LineTotalLkr);
+        order.TotalLkr = order.SubtotalLkr;
         return order;
     }
+
+    /// <summary>
+    /// Applies a promo code discount to a new Pending order. The caller has already
+    /// taken a use of the code (PromoCode.Redeem) in the same transaction.
+    /// </summary>
+    public void ApplyPromo(PromoCode promo)
+    {
+        if (Status != OrderStatus.Pending || PromoCodeId is not null)
+        {
+            throw new InvalidStateException("A promo code can only be added once, to a pending order.");
+        }
+
+        PromoCodeId = promo.Id;
+        PromoCode = promo.Code;
+        DiscountLkr = promo.DiscountFor(SubtotalLkr);
+        TotalLkr = SubtotalLkr - DiscountLkr;
+    }
+
+    /// <summary>True for a 100%-off order: nothing to pay, so no Stripe page is needed.</summary>
+    public bool IsFree => TotalLkr == 0m;
 
     /// <summary>
     /// The payment succeeded. The CALLER must make sure the seats are really this

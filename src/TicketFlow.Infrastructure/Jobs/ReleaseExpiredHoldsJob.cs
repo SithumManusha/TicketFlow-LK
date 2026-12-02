@@ -1,3 +1,4 @@
+using TicketFlow.Infrastructure.Promotions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TicketFlow.Application.Abstractions;
@@ -102,6 +103,7 @@ public sealed class ReleaseExpiredHoldsJob
         var ticketTypes = await _db.TicketTypes.Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, cancellationToken);
 
         order.Expire(now);
+        await PromoCodeUsage.ReleaseAsync(_db, order, cancellationToken); // promo use comes back
         foreach (var item in order.Items)
         {
             ticketTypes[item.TicketTypeId].Release(item.Quantity);

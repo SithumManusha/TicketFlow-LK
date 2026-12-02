@@ -18,7 +18,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Id).ValueGeneratedNever(); // created in C#
 
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(o => o.SubtotalLkr).HasPrecision(10, 2);
+        builder.Property(o => o.DiscountLkr).HasPrecision(10, 2);
         builder.Property(o => o.TotalLkr).HasPrecision(10, 2);
+        builder.Property(o => o.PromoCode).HasMaxLength(PromoCode.MaxCodeLength);
         builder.Property(o => o.StripeSessionId).HasMaxLength(255);
         builder.Property(o => o.CheckoutUrl).HasMaxLength(2048);
         builder.Property(o => o.StripePaymentIntentId).HasMaxLength(255);
@@ -43,6 +46,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(o => o.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Event>().WithMany().HasForeignKey(o => o.EventId).OnDelete(DeleteBehavior.Restrict);
+        // A promo code that was used by orders can't be deleted (switch it off instead).
+        builder.HasOne<PromoCode>().WithMany().HasForeignKey(o => o.PromoCodeId).OnDelete(DeleteBehavior.Restrict);
 
         // An order owns its items; EF fills the private _items list directly.
         builder.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);

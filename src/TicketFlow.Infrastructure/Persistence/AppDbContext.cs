@@ -52,6 +52,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
 
     /// <summary>The "check_ins" table: tickets scanned at the gate (one per ticket).</summary>
     public DbSet<CheckIn> CheckIns => Set<CheckIn>();
+    public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

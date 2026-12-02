@@ -495,3 +495,7 @@ src/TicketFlow.Api/wwwroot/uploads/
 TestResults/
 coverage-report/
 
+
+# Production compose secrets
+.env.prod
+

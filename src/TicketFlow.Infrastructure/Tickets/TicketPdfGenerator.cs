@@ -18,12 +18,54 @@ public sealed class TicketPdfGenerator
 {
     private static readonly TimeZoneInfo SriLanka = FindSriLankaTimeZone();
 
+    /// <summary>
+    /// Fonts tried in order for every character. QuestPDF's built-in Latin font (Lato)
+    /// has no Sinhala or Tamil letters, so names like "நிமல் பெரேரா" need fallbacks.
+    /// We register them from the font files that exist on this machine:
+    ///  - Linux/Docker: Noto Sans Sinhala + Noto Sans Tamil (apt package fonts-noto-core)
+    ///  - Windows: Nirmala UI (ships with Windows, covers both scripts)
+    /// Only fonts that were really found are listed (QuestPDF rejects unknown names).
+    /// </summary>
+    private static readonly string[] FontFallbacks;
+
+    private static readonly (string Family, string[] Paths)[] OptionalFonts =
+    {
+        ("Noto Sans Sinhala", new[] { "/usr/share/fonts/truetype/noto/NotoSansSinhala-Regular.ttf" }),
+        ("Noto Sans Tamil", new[] { "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf" }),
+        ("Nirmala UI", new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "Nirmala.ttc") }),
+    };
+
     static TicketPdfGenerator()
     {
         // QuestPDF is free for individuals, students and small companies under its
         // Community license; we must say which license we use before generating.
         QuestPDF.Settings.License = LicenseType.Community;
+
+        // If a character exists in none of the fonts (e.g. an emoji), draw a placeholder
+        // box instead of throwing: a missing glyph must never stop a buyer's tickets email.
+        QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
+
+        var families = new List<string> { "Lato" };
+        foreach (var (family, paths) in OptionalFonts)
+        {
+            var path = paths.FirstOrDefault(File.Exists);
+            if (path is null)
+            {
+                continue;
+            }
+
+            // The family name is read from the file itself (it's the one listed above).
+            QuestPDF.Drawing.FontManager.RegisterFontFromFile(path);
+            families.Add(family);
+        }
+
+        FontFallbacks = families.ToArray();
     }
+
+    /// <summary>True if fonts for Sinhala and Tamil were found on this machine.</summary>
+    public static bool HasSinhalaAndTamilFonts =>
+        FontFallbacks.Contains("Nirmala UI") ||
+        (FontFallbacks.Contains("Noto Sans Sinhala") && FontFallbacks.Contains("Noto Sans Tamil"));
 
     public byte[] Generate(IReadOnlyList<TicketPdfModel> tickets)
     {
@@ -35,7 +77,7 @@ public sealed class TicketPdfGenerator
                 {
                     page.Size(PageSizes.A5.Landscape());
                     page.Margin(28);
-                    page.DefaultTextStyle(x => x.FontSize(11).FontColor(Colors.Grey.Darken3));
+                    page.DefaultTextStyle(x => x.FontFamily(FontFallbacks).FontSize(11).FontColor(Colors.Grey.Darken3));
 
                     page.Header().Row(row =>
                     {

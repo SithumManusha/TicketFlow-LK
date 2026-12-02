@@ -1,7 +1,8 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { RequireAuth } from './components/RequireAuth'
-import { AdminPage } from './pages/AdminPage'
+import { Spinner } from './components/Ui'
 import { BecomeOrganizerPage } from './pages/BecomeOrganizerPage'
 import { CheckoutCancelPage, CheckoutSuccessPage } from './pages/CheckoutResultPages'
 import { EventDetailPage } from './pages/EventDetailPage'
@@ -10,16 +11,21 @@ import { LoginPage } from './pages/LoginPage'
 import { MyOrdersPage } from './pages/MyOrdersPage'
 import { MyTicketsPage } from './pages/MyTicketsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { EventEditorPage } from './pages/organizer/EventEditorPage'
-import { OrganizerEventsPage } from './pages/organizer/OrganizerEventsPage'
 import { PayOrderPage } from './pages/PayOrderPage'
 import { RegisterDonePage } from './pages/RegisterDonePage'
 import { RegisterPage } from './pages/RegisterPage'
-import { ScanPage } from './pages/ScanPage'
+
+// Pages only some users need (organizers, admins, gate staff) are loaded on demand
+// ("code splitting"): buyers never download the chart library or the QR camera code.
+const EventEditorPage = lazy(() => import('./pages/organizer/EventEditorPage').then((m) => ({ default: m.EventEditorPage })))
+const OrganizerEventsPage = lazy(() => import('./pages/organizer/OrganizerEventsPage').then((m) => ({ default: m.OrganizerEventsPage })))
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })))
+const ScanPage = lazy(() => import('./pages/ScanPage').then((m) => ({ default: m.ScanPage })))
 
 /** All the pages of the app and their URLs. */
 export default function App() {
   return (
+    <Suspense fallback={<Spinner />}>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
@@ -50,5 +56,6 @@ export default function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+    </Suspense>
   )
 }

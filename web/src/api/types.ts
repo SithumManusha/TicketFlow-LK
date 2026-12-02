@@ -138,6 +138,42 @@ export type EventStaffResult = { eventId: string; userId: string; email: string;
 
 export type CheckInCount = { eventId: string; checkedIn: number; ticketsIssued: number }
 
+export type TicketTypeStats = {
+  id: string
+  name: string
+  priceLkr: number
+  capacity: number
+  sold: number
+  held: number
+  available: number
+  revenueLkr: number
+}
+
+export type DailySales = { date: string; tickets: number; revenueLkr: number }
+
+export type EventStats = {
+  eventId: string
+  title: string
+  capacity: number
+  ticketsSold: number
+  ticketsHeld: number
+  available: number
+  revenueLkr: number
+  checkedIn: number
+  ticketTypes: TicketTypeStats[]
+  salesPerDay: DailySales[]
+}
+
+export type Attendee = {
+  ticketId: string
+  holderName: string
+  email: string
+  ticketType: string
+  orderId: string
+  paidAt: string | null
+  checkedInAt: string | null
+}
+
 export type CheckInResult = 'Valid' | 'AlreadyUsed' | 'Invalid' | 'WrongEvent' | 'NotAllowed'
 
 export type CheckInResponse = {

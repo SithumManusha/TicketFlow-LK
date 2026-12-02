@@ -20,7 +20,8 @@ public static class ApiClients
     /// database (no real email in tests), logs in over HTTP and returns a client
     /// that sends "Authorization: Bearer &lt;token&gt;" on every request.
     /// </summary>
-    public static async Task<LoggedInClient> CreateLoggedInClientAsync(this TicketFlowApiFactory factory)
+    /// <param name="extraRoles">Roles to add (e.g. GateStaff) BEFORE logging in, so they are in the token.</param>
+    public static async Task<LoggedInClient> CreateLoggedInClientAsync(this TicketFlowApiFactory factory, params string[] extraRoles)
     {
         var client = factory.CreateClient();
         var email = $"http-{Guid.NewGuid():N}@test.lk";
@@ -37,6 +38,11 @@ public static class ApiClients
             user!.EmailConfirmed = true; // skip the email link in tests
             await users.UpdateAsync(user);
             userId = user.Id;
+
+            foreach (var role in extraRoles)
+            {
+                await users.AddToRoleAsync(user, role);
+            }
         }
 
         var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));

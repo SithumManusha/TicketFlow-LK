@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketFlow.Api.Contracts;
 using TicketFlow.Api.Extensions;
+using TicketFlow.Application.CheckIns;
 using TicketFlow.Application.Events;
 using TicketFlow.Domain.Constants;
 
@@ -22,10 +23,22 @@ namespace TicketFlow.Api.Controllers;
 public class OrganizerEventsController : ControllerBase
 {
     private readonly IOrganizerEventService _events;
+    private readonly ICheckInService _checkIns;
 
-    public OrganizerEventsController(IOrganizerEventService events)
+    public OrganizerEventsController(IOrganizerEventService events, ICheckInService checkIns)
     {
         _events = events;
+        _checkIns = checkIns;
+    }
+
+    /// <summary>How many people have been checked in so far (and how many tickets exist).</summary>
+    [HttpGet("events/{id:guid}/checkins/count")]
+    [ProducesResponseType(typeof(CheckInCountDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CheckInCount(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _checkIns.GetCountForOrganizerAsync(User.GetUserId(), id, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
     }
 
     /// <summary>All of my events (any status), soonest first.</summary>

@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using TicketFlow.Application.CheckIns;
+using TicketFlow.Infrastructure.CheckIns;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
 using TicketFlow.Application.Bookings;
@@ -98,6 +101,13 @@ public static class DependencyInjection
         services.AddSingleton<IQrSigner, HmacQrSigner>();
         services.AddSingleton<IQrCodeRenderer, QrCoderPngRenderer>();
         services.AddScoped<ITicketService, TicketService>();
+
+        // Gate check-in.
+        services.AddScoped<ICheckInService, CheckInService>();
+
+        // Live updates: "do nothing" by default. The API replaces this with SignalR.
+        // TryAdd = only if nobody registered one already.
+        services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

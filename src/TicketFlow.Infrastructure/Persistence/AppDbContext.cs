@@ -50,6 +50,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     /// <summary>The "tickets" table: one row per seat sold, each with a signed QR code.</summary>
     public DbSet<Ticket> Tickets => Set<Ticket>();
 
+    /// <summary>The "check_ins" table: tickets scanned at the gate (one per ticket).</summary>
+    public DbSet<CheckIn> CheckIns => Set<CheckIn>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

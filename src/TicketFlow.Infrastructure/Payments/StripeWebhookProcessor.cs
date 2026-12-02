@@ -58,8 +58,11 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
     private readonly SeatAvailabilityPublisher _seats;
     private readonly ILogger<StripeWebhookProcessor> _logger;
 
+    private readonly IBackgroundJobs _jobs;
+
     // Filled during one processing attempt, used AFTER the transaction commits.
     private readonly HashSet<Guid> _ticketTypesWithSeatChanges = new();
+    private Guid? _paidOrderId;
 
     public StripeWebhookProcessor(
         AppDbContext db,
@@ -67,6 +70,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         IQrSigner qrSigner,
         IOptions<StripeOptions> options,
         SeatAvailabilityPublisher seats,
+        IBackgroundJobs jobs,
         ILogger<StripeWebhookProcessor> logger)
     {
         _db = db;
@@ -74,6 +78,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         _qrSigner = qrSigner;
         _options = options.Value;
         _seats = seats;
+        _jobs = jobs;
         _logger = logger;
     }
 
@@ -110,10 +115,18 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
             onGiveUp: () => throw new InvalidOperationException($"Could not process Stripe event {stripeEvent.Id} because of repeated conflicts."),
             cancellationToken);
 
-        // 3. Only after the commit: push the new seat numbers to open event pages.
+        // 3. Only after the commit: push the new seat numbers to open event pages, and
+        //    queue the tickets email ("outbox-lite": we never queue work for a payment
+        //    that might still roll back; SendMissingTicketEmailsJob covers a crash in
+        //    the tiny gap between commit and queue).
         if (outcome == WebhookOutcome.Processed)
         {
             await _seats.PublishAsync(_ticketTypesWithSeatChanges, cancellationToken);
+
+            if (_paidOrderId is { } paidOrderId)
+            {
+                _jobs.EnqueueTicketEmail(paidOrderId);
+            }
         }
 
         return outcome;
@@ -123,6 +136,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
     {
         var now = DateTime.UtcNow;
         _ticketTypesWithSeatChanges.Clear(); // a retried attempt starts from scratch
+        _paidOrderId = null;
 
         // Everything below happens in ONE transaction (see class comment).
         // If we leave this method without CommitAsync, disposing it rolls everything back.
@@ -292,7 +306,8 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
             }
         }
 
-        // The ticket email with a PDF comes on Day 20 (background job). For now: log it.
+        // The email with the tickets PDF is queued after the commit (see ProcessStripeEventAsync).
+        _paidOrderId = order.Id;
         _logger.LogInformation("Order {OrderId} paid ({Total} LKR): {Count} tickets issued", order.Id, order.TotalLkr, issued);
     }
 

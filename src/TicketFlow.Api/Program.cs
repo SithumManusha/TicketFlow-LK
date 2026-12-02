@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using Hangfire;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TicketFlow.Infrastructure.Jobs;
 using TicketFlow.Api.Middleware;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
@@ -192,6 +194,21 @@ app.MapControllers();
 // Live update endpoints (SignalR hubs).
 app.MapHub<EventsHub>("/hubs/events");
 app.MapHub<CheckInsHub>("/hubs/checkins");
+
+// Background jobs (Hangfire). Disabled in the "Testing" environment (tests run jobs directly).
+if (BackgroundJobsSetup.IsEnabled(app.Configuration))
+{
+    BackgroundJobsSetup.RegisterRecurringJobs(app.Services.GetRequiredService<IRecurringJobManager>());
+
+    // The Hangfire dashboard (/hangfire) shows queued, running and failed jobs and lets
+    // you re-run them, so it must not be public. Simplest safe choice: ONLY in Development,
+    // and Hangfire's default filter then only allows requests from this machine (localhost).
+    // (A production version would check for the Admin role instead.)
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseHangfireDashboard("/hangfire");
+    }
+}
 
 app.Run();
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketFlow.Application.CheckIns;
 using TicketFlow.Infrastructure.CheckIns;
+using TicketFlow.Infrastructure.Jobs;
 using TicketFlow.Infrastructure.Realtime;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
@@ -110,6 +111,9 @@ public static class DependencyInjection
         // TryAdd = only if nobody registered one already.
         services.TryAddSingleton<IRealtimeNotifier, NullRealtimeNotifier>();
         services.AddScoped<SeatAvailabilityPublisher>();
+
+        // Background jobs (Hangfire): hold expiry, ticket emails with PDF, reminders.
+        services.AddBackgroundJobs(configuration, connectionString);
 
         // File uploads go to wwwroot/uploads for now (swap for cloud storage later).
         services.AddSingleton<IFileStorage, LocalFileStorage>();

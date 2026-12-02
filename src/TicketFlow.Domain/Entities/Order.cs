@@ -52,6 +52,15 @@ public class Order
     /// <summary>When the payment was confirmed (UTC).</summary>
     public DateTime? PaidAt { get; private set; }
 
+    /// <summary>
+    /// When the tickets email was sent. The background job "claims" the order by
+    /// setting this first, which stops two job runs emailing the same tickets.
+    /// </summary>
+    public DateTime? TicketsEmailedAt { get; private set; }
+
+    /// <summary>When the "your event is tomorrow" reminder was sent (once per order).</summary>
+    public DateTime? ReminderSentAt { get; private set; }
+
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
 
     /// <summary>True while a Stripe checkout page exists for this order and can still be used.</summary>

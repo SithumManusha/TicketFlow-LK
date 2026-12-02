@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,5 +172,52 @@ public static class DevDataSeeder
         {
             logger.LogInformation("Seeded {Count} demo events", added);
         }
+
+        // 3. Demo cover pictures for events that don't have one yet.
+        await AttachCoversAsync(provider, db, organizer.Id, logger);
+    }
+
+    /// <summary>
+    /// Uploads the generated demo covers (abstract art, see Seed/covers) through the
+    /// SAME code path an organizer's upload uses, so size/type checks and storage
+    /// behave exactly like a real upload. File name = the event title as a "slug".
+    /// </summary>
+    private static async Task AttachCoversAsync(IServiceProvider provider, AppDbContext db, Guid organizerId, ILogger logger)
+    {
+        var coversDir = Path.Combine(AppContext.BaseDirectory, "SeedCovers");
+        if (!Directory.Exists(coversDir))
+        {
+            return;
+        }
+
+        var withoutImage = await db.Events
+            .Where(e => e.OrganizerId == organizerId && e.ImageUrl == null)
+            .Select(e => new { e.Id, e.Title })
+            .ToListAsync();
+
+        var events = provider.GetRequiredService<TicketFlow.Application.Events.IOrganizerEventService>();
+        foreach (var evt in withoutImage)
+        {
+            var file = Path.Combine(coversDir, Slug(evt.Title) + ".png");
+            if (!File.Exists(file))
+            {
+                continue;
+            }
+
+            await using var stream = File.OpenRead(file);
+            var result = await events.SetImageAsync(organizerId, evt.Id, stream, Path.GetFileName(file), stream.Length);
+            if (!result.Succeeded)
+            {
+                logger.LogWarning("Could not attach demo cover to {Title}", evt.Title);
+            }
+        }
+    }
+
+    /// <summary>"Galle Fort Poetry &amp; Theatre Night" â†’ "galle-fort-poetry-theatre-night".</summary>
+    internal static string Slug(string title)
+    {
+        var parts = System.Text.RegularExpressions.Regex.Split(title.ToLowerInvariant(), "[^a-z0-9]+")
+            .Where(p => p.Length > 0);
+        return string.Join('-', parts);
     }
 }

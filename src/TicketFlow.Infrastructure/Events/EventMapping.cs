@@ -19,7 +19,8 @@ internal static class EventMapping
         events.Join(db.Categories, e => e.CategoryId, c => c.Id, (e, c) => new EventSummaryDto(
             e.Id, e.Title, e.City, e.Venue, e.StartsAt, e.EndsAt, e.Status, e.CategoryId, c.Name, e.ImageUrl,
             e.TicketTypes.Min(t => (decimal?)t.PriceLkr),
-            e.TicketTypes.Sum(t => t.Capacity - t.Sold - t.Held)));
+            e.TicketTypes.Sum(t => t.Capacity - t.Sold - t.Held),
+            e.TicketTypes.Sum(t => t.Capacity))); // total seats, so the UI can say "almost sold out"
 
     /// <summary>Builds the full DTO from an event loaded with its ticket types.</summary>
     public static EventDetailDto ToDetailDto(this Event e, string categoryName) =>

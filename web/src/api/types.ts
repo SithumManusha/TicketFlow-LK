@@ -1,4 +1,4 @@
-// TypeScript shapes of the JSON the API sends and receives.
+﻿// TypeScript shapes of the JSON the API sends and receives.
 // They mirror the C# DTOs (records) in TicketFlow.Application. Enums arrive as text.
 
 /** RFC 7807 error body returned by the API for 4xx/5xx. */
@@ -50,6 +50,8 @@ export type EventSummary = {
   imageUrl: string | null
   minPriceLkr: number | null
   seatsLeft: number
+  /** Total seats across all ticket types. */
+  capacity: number
 }
 
 export type TicketType = {

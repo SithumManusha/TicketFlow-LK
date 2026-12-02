@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import type { Checkout, Order } from '../api/types'
+import { useToast } from '../components/ui/toast'
 import { useCountdown } from '../components/useCountdown'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { Alert, PageTitle, Spinner } from '../components/ui'
 import { formatCountdown, formatLkr } from '../lib/format'
 
 /**
@@ -16,6 +17,7 @@ export function PayOrderPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const started = useRef(false)
+  const toast = useToast()
 
   const order = useQuery({ queryKey: ['order', id], queryFn: () => api<Order>(`/api/orders/${id}`) })
 
@@ -27,7 +29,10 @@ export function PayOrderPage() {
 
   const cancel = useMutation({
     mutationFn: () => api(`/api/orders/${id}`, { method: 'DELETE' }),
-    onSuccess: () => navigate(order.data ? `/events/${order.data.eventId}` : '/'),
+    onSuccess: () => {
+      toast.show('Order cancelled. The seats are free again.')
+      navigate(order.data ? `/events/${order.data.eventId}` : '/')
+    },
   })
 
   // Start checkout automatically once, as soon as we know the order is Pending.
@@ -59,7 +64,7 @@ export function PayOrderPage() {
             <span>{formatLkr(item.lineTotalLkr)}</span>
           </div>
         ))}
-        <div className="flex justify-between border-t border-slate-200 pt-3 font-bold">
+        <div className="flex justify-between border-t border-line pt-3 font-bold">
           <span>Total</span>
           <span>{formatLkr(o.totalLkr)}</span>
         </div>
@@ -67,7 +72,7 @@ export function PayOrderPage() {
         {o.status !== 'Pending' && <Alert kind="info">This order is {o.status}.</Alert>}
 
         {o.status === 'Pending' && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-muted">
             Your seats are held for <strong className="tabular-nums">{formatCountdown(secondsLeft)}</strong>.
           </p>
         )}
@@ -98,7 +103,7 @@ export function PayOrderPage() {
           </div>
         )}
 
-        <Link to="/my/orders" className="block pt-2 text-sm font-semibold text-indigo-700">
+        <Link to="/my/orders" className="block pt-2 text-sm font-semibold text-brand-700">
           My orders →
         </Link>
       </div>

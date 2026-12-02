@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { EventDetail, TicketType } from '../../api/types'
-import { Alert } from '../../components/Ui'
+import { Alert } from '../../components/ui'
 import { formatLkr } from '../../lib/format'
 
 /** List, add and edit ticket types (name, price, capacity). */
@@ -12,7 +12,7 @@ export function TicketTypesPanel({ event }: { event: EventDetail }) {
   return (
     <div className="card p-6">
       <h2 className="mb-3 text-lg font-bold">Ticket types</h2>
-      {event.ticketTypes.length === 0 && <p className="mb-3 text-sm text-slate-600">No ticket types yet.</p>}
+      {event.ticketTypes.length === 0 && <p className="mb-3 text-sm text-ink-muted">No ticket types yet.</p>}
       <div className="space-y-2">
         {event.ticketTypes.map((t) => (
           <TicketTypeRow key={t.id} eventId={event.id} ticketType={t} editable={editable} />
@@ -44,16 +44,16 @@ function TicketTypeRow({ eventId, ticketType: t, editable }: { eventId: string; 
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2">
       <div>
-        <span className="font-semibold">{t.name}</span> <span className="text-sm text-slate-600">· {formatLkr(t.priceLkr)}</span>
+        <span className="font-semibold">{t.name}</span> <span className="text-sm text-ink-muted">· {formatLkr(t.priceLkr)}</span>
       </div>
-      <div className="flex items-center gap-3 text-sm text-slate-600">
+      <div className="flex items-center gap-3 text-sm text-ink-muted">
         <span>
           {t.sold} sold · {t.held} held · {t.available}/{t.capacity} left
         </span>
         {editable && (
-          <button type="button" className="font-semibold text-indigo-700" onClick={() => setEditing(true)}>
+          <button type="button" className="font-semibold text-brand-700" onClick={() => setEditing(true)}>
             Edit
           </button>
         )}
@@ -83,7 +83,7 @@ function TicketTypeForm({ eventId, existing, onDone }: { eventId: string; existi
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 space-y-2 rounded-lg bg-slate-50 p-3">
+    <form onSubmit={submit} className="mt-3 space-y-2 rounded-lg bg-surface-muted p-3">
       <div className="grid gap-2 sm:grid-cols-4">
         <input className="input" placeholder="Name (e.g. VIP)" value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} aria-label="Ticket type name" />
         <input className="input" placeholder="Price LKR" type="number" min="0" step="0.01" value={values.priceLkr} onChange={(e) => setValues({ ...values, priceLkr: e.target.value })} aria-label="Price LKR" />

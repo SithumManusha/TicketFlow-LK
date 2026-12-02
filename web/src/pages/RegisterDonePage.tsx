@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api } from '../api/client'
-import { Alert, PageTitle } from '../components/Ui'
+import { Alert, PageTitle } from '../components/ui'
 
 /** "Check your inbox" page shown after signing up, with a resend button. */
 export function RegisterDonePage() {
@@ -33,7 +33,7 @@ export function RegisterDonePage() {
           </button>
         )}
         <p>
-          <Link to="/login" className="font-semibold text-indigo-700">
+          <Link to="/login" className="font-semibold text-brand-700">
             Go to login →
           </Link>
         </p>

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, apiBlob, ApiError } from '../../api/client'
 import type { Attendee, EventStats, PagedResult } from '../../api/types'
-import { Alert, Spinner } from '../../components/Ui'
+import { Alert, Spinner } from '../../components/ui'
 import { formatDateTime, formatLkr } from '../../lib/format'
 
 /** Stat cards, a sales-per-day chart (last 30 days) and the per-ticket-type breakdown. */
@@ -55,7 +55,7 @@ export function SalesPanel({ eventId }: { eventId: string }) {
       <div className="card overflow-x-auto p-6">
         <h2 className="mb-3 text-lg font-bold">By ticket type</h2>
         <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500">
+          <thead className="text-xs uppercase text-ink-subtle">
             <tr>
               <th className="py-2">Type</th>
               <th>Price</th>
@@ -65,7 +65,7 @@ export function SalesPanel({ eventId }: { eventId: string }) {
               <th className="text-right">Revenue</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-line">
             {s.ticketTypes.map((t) => (
               <tr key={t.id}>
                 <td className="py-2 font-semibold">{t.name}</td>
@@ -88,9 +88,9 @@ export function SalesPanel({ eventId }: { eventId: string }) {
 function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="card p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">{value}</p>
-      <p className="text-xs text-slate-500">{hint}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">{label}</p>
+      <p className="mt-1 text-2xl font-extrabold tabular-nums text-ink">{value}</p>
+      <p className="text-xs text-ink-subtle">{hint}</p>
     </div>
   )
 }
@@ -135,7 +135,7 @@ export function AttendeesPanel({ eventId, eventTitle }: { eventId: string; event
   return (
     <div className="card space-y-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">Attendees {data ? <span className="text-slate-500">({data.totalCount})</span> : null}</h2>
+        <h2 className="text-lg font-bold">Attendees {data ? <span className="text-ink-subtle">({data.totalCount})</span> : null}</h2>
         <div className="flex flex-wrap gap-2">
           <form onSubmit={submit} className="flex gap-2">
             <input className="input w-56" placeholder="Search name or email" value={searchText} onChange={(e) => setSearchText(e.target.value)} aria-label="Search attendees" />
@@ -151,11 +151,11 @@ export function AttendeesPanel({ eventId, eventTitle }: { eventId: string; event
       {download.error instanceof ApiError && <Alert>{download.error.message}</Alert>}
 
       {data && data.items.length === 0 ? (
-        <p className="text-sm text-slate-600">{search ? 'Nobody matches that search.' : 'No tickets sold yet.'}</p>
+        <p className="text-sm text-ink-muted">{search ? 'Nobody matches that search.' : 'No tickets sold yet.'}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className={`w-full text-left text-sm ${attendees.isFetching ? 'opacity-70' : ''}`}>
-            <thead className="text-xs uppercase text-slate-500">
+            <thead className="text-xs uppercase text-ink-subtle">
               <tr>
                 <th className="py-2">Holder</th>
                 <th>Email</th>
@@ -164,14 +164,14 @@ export function AttendeesPanel({ eventId, eventTitle }: { eventId: string; event
                 <th>Checked in</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line">
               {data?.items.map((a) => (
                 <tr key={a.ticketId}>
                   <td className="py-2 font-semibold">{a.holderName}</td>
-                  <td className="text-slate-600">{a.email}</td>
+                  <td className="text-ink-muted">{a.email}</td>
                   <td>{a.ticketType}</td>
-                  <td className="text-slate-600">{a.paidAt ? formatDateTime(a.paidAt) : '—'}</td>
-                  <td>{a.checkedInAt ? <span className="font-semibold text-emerald-700">{formatDateTime(a.checkedInAt)}</span> : <span className="text-slate-400">Not yet</span>}</td>
+                  <td className="text-ink-muted">{a.paidAt ? formatDateTime(a.paidAt) : '—'}</td>
+                  <td>{a.checkedInAt ? <span className="font-semibold text-lagoon-700">{formatDateTime(a.checkedInAt)}</span> : <span className="text-ink-subtle">Not yet</span>}</td>
                 </tr>
               ))}
             </tbody>

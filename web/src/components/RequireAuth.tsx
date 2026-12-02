@@ -13,7 +13,7 @@ export function RequireAuth({ children, roles }: { children: ReactNode; roles?: 
   const location = useLocation()
 
   if (loading) {
-    return <p className="p-8 text-center text-slate-500">Loading…</p>
+    return <p className="p-8 text-center text-ink-subtle">Loading…</p>
   }
 
   if (!user) {
@@ -24,7 +24,7 @@ export function RequireAuth({ children, roles }: { children: ReactNode; roles?: 
     return (
       <div className="mx-auto max-w-lg p-8 text-center">
         <h1 className="text-xl font-bold">Not allowed</h1>
-        <p className="mt-2 text-slate-600">This page needs the {roles.join(' or ')} role.</p>
+        <p className="mt-2 text-ink-muted">This page needs the {roles.join(' or ')} role.</p>
       </div>
     )
   }

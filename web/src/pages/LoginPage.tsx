@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
-import { Alert, Field, PageTitle } from '../components/Ui'
+import { Alert, Field, PageTitle } from '../components/ui'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -47,9 +47,9 @@ export function LoginPage() {
         <button type="submit" className="btn-primary w-full" disabled={busy}>
           {busy ? 'Logging in…' : 'Log in'}
         </button>
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-ink-muted">
           New here?{' '}
-          <Link to="/register" className="font-semibold text-indigo-700">
+          <Link to="/register" className="font-semibold text-brand-700">
             Create an account
           </Link>
         </p>

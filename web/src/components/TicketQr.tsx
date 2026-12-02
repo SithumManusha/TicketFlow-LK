@@ -24,6 +24,6 @@ export function TicketQr({ ticketId, size = 180 }: { ticketId: string; size?: nu
   }, [qr.data])
 
   if (qr.isError) return <p className="text-sm text-rose-600">QR code unavailable</p>
-  if (!qr.data) return <div style={{ width: size, height: size }} className="animate-pulse rounded bg-slate-100" />
-  return <img src={qr.data} alt="Ticket QR code" width={size} height={size} className="rounded bg-white" />
+  if (!qr.data) return <div style={{ width: size, height: size }} className="animate-pulse rounded bg-surface-muted" />
+  return <img src={qr.data} alt="Ticket QR code" width={size} height={size} className="rounded bg-surface" />
 }

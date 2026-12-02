@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
-import { Alert, Field, PageTitle } from '../components/Ui'
+import { Alert, Field, PageTitle } from '../components/ui'
 
 /** Apply to become an organizer. An admin approves it; then the Organizer role appears after your next login/refresh. */
 export function BecomeOrganizerPage() {

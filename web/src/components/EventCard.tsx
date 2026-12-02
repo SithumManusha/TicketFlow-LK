@@ -1,50 +1,102 @@
 import { Link } from 'react-router'
 import { API_URL } from '../api/client'
 import type { EventSummary } from '../api/types'
-import { formatDateTime, formatLkr } from '../lib/format'
+import { eventColors } from '../lib/eventColors'
+import { dateParts, formatLkr } from '../lib/format'
+import { Badge, Skeleton } from './ui'
 
-/** One event in the list: picture, title, date, venue, cheapest price, seats left. */
+/** One event in the list: cover picture, date block, title, city, cheapest price, seats left. */
 export function EventCard({ event }: { event: EventSummary }) {
+  const date = dateParts(event.startsAt)
   return (
-    <Link to={`/events/${event.id}`} className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md">
-      <EventImage imageUrl={event.imageUrl} title={event.title} />
-      <div className="flex flex-1 flex-col gap-1 p-4">
-        <span className="text-xs font-semibold uppercase tracking-wide text-indigo-600">{event.categoryName}</span>
-        <h2 className="font-bold leading-snug text-slate-900 group-hover:text-indigo-700">{event.title}</h2>
-        <p className="text-sm text-slate-600">{formatDateTime(event.startsAt)}</p>
-        <p className="text-sm text-slate-600">
-          {event.venue}, {event.city}
-        </p>
-        <div className="mt-auto flex items-center justify-between pt-3 text-sm">
-          <span className="font-semibold">{event.minPriceLkr === null ? '—' : `From ${formatLkr(event.minPriceLkr)}`}</span>
-          <SeatsBadge seatsLeft={event.seatsLeft} />
+    <Link
+      to={`/events/${event.id}`}
+      className="card group flex flex-col overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-900/10"
+    >
+      <div className="relative">
+        <EventImage imageUrl={event.imageUrl} title={event.title} colorKey={event.id} />
+        <span className="absolute left-3 top-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">
+          {event.categoryName}
+        </span>
+        <div className="absolute right-3 top-3">
+          <SeatsBadge seatsLeft={event.seatsLeft} capacity={event.capacity} />
+        </div>
+      </div>
+      <div className="flex flex-1 gap-4 p-4">
+        <div aria-hidden className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-600/10 text-brand-700 dark:text-brand-300">
+          <span className="text-[10px] font-bold tracking-wider">{date.month}</span>
+          <span className="font-display text-xl font-extrabold leading-none">{date.day}</span>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className="font-display text-lg font-bold leading-snug text-ink group-hover:text-brand-700 dark:group-hover:text-brand-300">{event.title}</h2>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            <span className="sr-only">{new Date(event.startsAt).toDateString()}, </span>
+            {date.weekday} {date.time} · {event.city}
+          </p>
+          <p className="truncate text-sm text-ink-subtle">{event.venue}</p>
+          <p className="mt-auto pt-3 text-sm text-ink-muted">
+            {event.minPriceLkr === null ? (
+              'No tickets yet'
+            ) : (
+              <>
+                from <span className="font-display text-base font-bold text-ink">{formatLkr(event.minPriceLkr)}</span>
+              </>
+            )}
+          </p>
         </div>
       </div>
     </Link>
   )
 }
 
-export function SeatsBadge({ seatsLeft }: { seatsLeft: number }) {
-  if (seatsLeft <= 0) {
-    return <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Sold out</span>
-  }
-  const low = seatsLeft <= 20
+/** Loading placeholder with the same shape as an EventCard. */
+export function EventCardSkeleton() {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${low ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-      {seatsLeft} left
+    <div className="card overflow-hidden">
+      <Skeleton className="aspect-[16/9] rounded-none" />
+      <div className="flex gap-4 p-4">
+        <Skeleton className="h-14 w-12 rounded-xl" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-4 w-1/3" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "12 left" — turns red when fewer than 10% of all seats remain. */
+export function SeatsBadge({ seatsLeft, capacity }: { seatsLeft: number; capacity?: number }) {
+  if (seatsLeft <= 0) return <Badge tone="neutral">Sold out</Badge>
+  const almostGone = capacity ? seatsLeft < capacity * 0.1 : seatsLeft <= 20
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold shadow-sm ${
+        almostGone ? 'bg-rose-600 text-white' : 'bg-white/90 text-ink dark:bg-black/60 dark:text-white'
+      }`}
+    >
+      {almostGone ? `Only ${seatsLeft} left` : `${seatsLeft.toLocaleString()} left`}
     </span>
   )
 }
 
-/** The event picture, or a coloured placeholder when the organizer hasn't uploaded one. */
-export function EventImage({ imageUrl, title, tall = false }: { imageUrl: string | null; title: string; tall?: boolean }) {
-  const height = tall ? 'h-64' : 'h-40'
+/** The event picture, or an on-brand gradient when the organizer hasn't uploaded one. */
+export function EventImage({ imageUrl, title, colorKey, tall = false }: { imageUrl: string | null; title: string; colorKey?: string; tall?: boolean }) {
+  const shape = tall ? 'aspect-[16/9] md:aspect-[21/9]' : 'aspect-[16/9]'
   if (imageUrl) {
-    return <img src={`${API_URL}${imageUrl}`} alt={title} className={`${height} w-full object-cover`} />
+    return (
+      <img
+        src={`${API_URL}${imageUrl}`}
+        alt={`Cover image for ${title}`}
+        loading="lazy"
+        className={`${shape} w-full object-cover transition duration-500 group-hover:scale-[1.03]`}
+      />
+    )
   }
   return (
-    <div className={`${height} flex w-full items-center justify-center bg-gradient-to-br from-indigo-500 via-violet-500 to-amber-400 p-4`}>
-      <span className="line-clamp-2 text-center text-lg font-extrabold text-white/90">{title}</span>
+    <div role="img" aria-label={`Cover for ${title}`} className={`${shape} flex w-full items-end p-5`} style={{ background: eventColors(colorKey ?? title).gradient }}>
+      <span className="line-clamp-2 font-display text-2xl font-extrabold text-white/90">{title}</span>
     </div>
   )
 }

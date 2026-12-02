@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { CheckInResponse, ScannableEvent } from '../api/types'
 import { QrCamera } from '../components/QrCamera'
-import { Alert, PageTitle, Spinner } from '../components/Ui'
+import { Alert, PageTitle, Spinner } from '../components/ui'
 import { beep, vibrate } from '../lib/feedback'
 import { formatDateTime } from '../lib/format'
 
@@ -72,7 +72,7 @@ export function ScanPage() {
       ) : (
         <>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Event</span>
+            <span className="mb-1 block text-sm font-medium text-ink-muted">Event</span>
             <select
               className="input"
               value={selectedEventId}
@@ -92,7 +92,7 @@ export function ScanPage() {
           <QrCamera onScan={handleCode} paused={checkIn.isPending || result !== null} />
 
           <form onSubmit={submitManual} className="card space-y-2 p-4">
-            <span className="block text-sm font-medium text-slate-700">Camera not working? Type or paste the code:</span>
+            <span className="block text-sm font-medium text-ink-muted">Camera not working? Type or paste the code:</span>
             <div className="flex gap-2">
               <input className="input font-mono" placeholder="TF1.…" value={manualCode} onChange={(e) => setManualCode(e.target.value)} aria-label="Ticket code" />
               <button type="submit" className="btn-secondary" disabled={checkIn.isPending}>
@@ -113,7 +113,7 @@ export function ScanPage() {
 /** Full-screen colour flash with the result, readable from a distance. */
 function ResultOverlay({ result, onClose }: { result: CheckInResponse; onClose: () => void }) {
   const style = {
-    Valid: { bg: 'bg-emerald-600', icon: '✓', title: 'Valid' },
+    Valid: { bg: 'bg-lagoon-600', icon: '✓', title: 'Valid' },
     AlreadyUsed: { bg: 'bg-amber-500', icon: '!', title: 'Already used' },
     Invalid: { bg: 'bg-rose-600', icon: '✕', title: 'Invalid ticket' },
     WrongEvent: { bg: 'bg-rose-600', icon: '✕', title: 'Wrong event' },

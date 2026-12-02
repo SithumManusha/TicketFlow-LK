@@ -1,0 +1,22 @@
+# Files Docker never sends to the build (smaller, faster, and no secrets in images).
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+TestResults/
+coverage-report/
+docs/
+tests/
+samples/
+web/
+**/wwwroot/uploads/
+**/*.user
+.env
+.env.*
+!.env.prod.example
+**/appsettings.*.local.json

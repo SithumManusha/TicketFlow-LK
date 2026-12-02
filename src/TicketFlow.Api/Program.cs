@@ -198,8 +198,10 @@ try
 {
     await RoleSeeder.SeedAsync(app.Services);
 
-    // Demo organizer + published events, ONLY on a developer machine.
-    if (app.Environment.IsDevelopment())
+    // Demo organizer + published events: on a developer machine, or when a showcase
+    // deployment explicitly asks for them with SEED_DEMO=true. A normal production
+    // database only gets the 5 categories (from the migrations) and the roles above.
+    if (app.Environment.IsDevelopment() || app.Configuration.GetValue("SEED_DEMO", false))
     {
         await DevDataSeeder.SeedAsync(app.Services);
     }

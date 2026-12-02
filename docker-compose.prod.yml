@@ -1,0 +1,100 @@
+# Production-like stack: everything in containers, built from this repo.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod down        # stop (keeps data)
+#
+# Copy .env.prod.example to .env.prod and fill in real values first (.env.prod is git-ignored).
+# Host ports are different from the dev setup (5433/5107/5173/8025) so both can run at once:
+#   web http://localhost:8081   api http://localhost:8082   db localhost:5434   mailpit http://localhost:8026
+name: ticketflow-prod
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-off: applies EF Core migrations, then exits. The API waits for it to succeed.
+  migrate:
+    build:
+      context: .
+      dockerfile: src/TicketFlow.Api/Dockerfile
+      target: migrator
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: src/TicketFlow.Api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__Key: ${JWT_KEY}
+      Qr__SigningKey: ${QR_SIGNING_KEY}
+      Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL}
+      Email__Host: ${SMTP_HOST}
+      Email__Port: ${SMTP_PORT}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS}
+      Email__FromName: TicketFlow LK
+      Email__ApiBaseUrl: ${API_PUBLIC_URL}
+      Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Stripe__SuccessUrl: ${WEB_PUBLIC_URL}/checkout/success?orderId={ORDER_ID}
+      Stripe__CancelUrl: ${WEB_PUBLIC_URL}/checkout/cancel?orderId={ORDER_ID}
+      Seed__AdminEmail: ${ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:-}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      Seed__OrganizerPassword: ${DEMO_ORGANIZER_PASSWORD:-}
+    volumes:
+      - uploads-prod:/app/wwwroot/uploads
+      - dpkeys-prod:/home/app/.aspnet/DataProtection-Keys
+    ports:
+      - "8082:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: web
+      args:
+        VITE_API_URL: ${API_PUBLIC_URL}
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    depends_on:
+      - api
+
+  # Catches outgoing email for a local "production" test. In a real deployment, point
+  # SMTP_HOST/SMTP_PORT at a real email service instead and remove this.
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "8026:8025"
+
+volumes:
+  pgdata-prod:
+  uploads-prod:
+  dpkeys-prod:

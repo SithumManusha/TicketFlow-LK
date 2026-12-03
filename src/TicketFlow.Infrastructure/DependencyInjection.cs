@@ -109,6 +109,7 @@ public static class DependencyInjection
 
         // Gate check-in.
         services.AddScoped<ICheckInService, CheckInService>();
+        services.AddScoped<IOfflineCheckInService, OfflineCheckInService>();
 
         // Live updates: "do nothing" by default. The API replaces this with SignalR.
         // TryAdd = only if nobody registered one already.

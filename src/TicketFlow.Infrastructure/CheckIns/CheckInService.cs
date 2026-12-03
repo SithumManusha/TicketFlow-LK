@@ -45,7 +45,7 @@ public sealed class CheckInService : ICheckInService
         }
 
         // 2. Permission for the event this gate is scanning.
-        if (!await CanScanAsync(staffUserId, isAdmin, request.EventId, cancellationToken))
+        if (!await ScanPermissions.CanScanAsync(_db, staffUserId, isAdmin, request.EventId, cancellationToken))
         {
             return new CheckInResponse(CheckInResult.NotAllowed, "You are not assigned to scan tickets for this event.", null, null, null);
         }
@@ -145,18 +145,7 @@ public sealed class CheckInService : ICheckInService
 
     // ------------------------------------------------------------------ helpers
 
-    private async Task<bool> CanScanAsync(Guid userId, bool isAdmin, Guid eventId, CancellationToken cancellationToken)
-    {
-        if (isAdmin)
-        {
-            return await _db.Events.AnyAsync(e => e.Id == eventId, cancellationToken);
-        }
-
-        return await _db.Events.AnyAsync(e => e.Id == eventId && e.OrganizerId == userId, cancellationToken)
-            || await _db.EventStaff.AnyAsync(s => s.EventId == eventId && s.UserId == userId, cancellationToken);
-    }
-
-    private static bool IsDuplicateCheckIn(DbUpdateException ex) =>
+    internal static bool IsDuplicateCheckIn(DbUpdateException ex) =>
         ex is DbUpdateConcurrencyException ||
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 

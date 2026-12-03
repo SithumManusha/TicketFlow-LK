@@ -44,6 +44,8 @@ type Options = {
   /** Send the access token (default true). */
   auth?: boolean
   signal?: AbortSignal
+  /** Extra request headers (e.g. If-None-Match). */
+  headers?: Record<string, string>
 }
 
 /** Call the API and get JSON back (or undefined for 204 No Content). */
@@ -55,6 +57,18 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+/**
+ * GET with an ETag: sends If-None-Match, and returns null when the server answers
+ * 304 Not Modified (our saved copy is still current). Used for the offline scanner manifest.
+ */
+export async function apiIfChanged<T>(path: string, etag: string | null): Promise<{ data: T; etag: string | null } | null> {
+  const response = await send(path, { headers: etag ? { 'If-None-Match': etag } : undefined })
+  if (response.status === 304) {
+    return null
+  }
+  return { data: (await response.json()) as T, etag: response.headers.get('ETag') }
+}
+
 /** Call the API and get a binary file back (e.g. the QR code PNG). */
 export async function apiBlob(path: string, options: Options = {}): Promise<Blob> {
   const response = await send(path, options)
@@ -63,7 +77,7 @@ export async function apiBlob(path: string, options: Options = {}): Promise<Blob
 
 async function send(path: string, options: Options, isRetry = false): Promise<Response> {
   const { method = 'GET', body, auth = true, signal } = options
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...options.headers }
 
   // FormData (file upload) sets its own Content-Type with the multipart boundary.
   const isForm = body instanceof FormData
@@ -91,7 +105,8 @@ async function send(path: string, options: Options, isRetry = false): Promise<Re
     }
   }
 
-  if (!response.ok) {
+  // 304 isn't "ok" for fetch, but it's a normal answer to If-None-Match.
+  if (!response.ok && response.status !== 304) {
     throw new ApiError(response.status, await readProblem(response))
   }
 

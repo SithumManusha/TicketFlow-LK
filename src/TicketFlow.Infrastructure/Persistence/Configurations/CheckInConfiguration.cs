@@ -13,6 +13,7 @@ public class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
         builder.ToTable("check_ins");
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.DeviceId).HasMaxLength(CheckIn.MaxDeviceIdLength);
 
         // THE rule of the gate: one check-in per ticket. If two scanners insert at the
         // same moment, PostgreSQL lets the first one in and rejects the second (23505).

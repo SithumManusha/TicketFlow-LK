@@ -16,4 +16,17 @@ public interface ITicketService
 
     /// <summary>The QR code image (PNG) of one of my tickets.</summary>
     Task<Result<byte[]>> GetQrPngAsync(Guid userId, Guid ticketId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gives one of my Valid tickets to another CONFIRMED user (by email). The old QR
+    /// stops working and the recipient gets a new ticket with a new QR. Unknown or
+    /// unconfirmed recipient -> generic 404 (we don't reveal who has an account).
+    /// </summary>
+    Task<Result<TransferResultDto>> TransferAsync(Guid userId, Guid ticketId, TransferTicketRequest request, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Body of POST /api/me/tickets/{id}/transfer.</summary>
+public sealed record TransferTicketRequest(string Email);
+
+/// <summary>The recipient's new ticket id (the old one is now Transferred).</summary>
+public sealed record TransferResultDto(Guid OldTicketId, Guid NewTicketId, string RecipientEmail);

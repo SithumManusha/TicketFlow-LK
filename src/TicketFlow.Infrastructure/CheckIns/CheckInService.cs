@@ -69,6 +69,12 @@ public sealed class CheckInService : ICheckInService
             return new CheckInResponse(CheckInResult.WrongEvent, "This ticket is for a different event.", details.TicketType, details.Holder, null);
         }
 
+        // The old QR of a ticket that was given to someone else (they have a new code).
+        if (ticket.Status == TicketStatus.Transferred)
+        {
+            return new CheckInResponse(CheckInResult.Invalid, "Ticket was transferred", details.TicketType, details.Holder, null);
+        }
+
         if (ticket.Status == TicketStatus.Cancelled)
         {
             return new CheckInResponse(CheckInResult.Invalid, "This ticket has been cancelled.", details.TicketType, details.Holder, null);

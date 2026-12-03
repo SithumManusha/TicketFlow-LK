@@ -24,8 +24,18 @@ export function MyOrdersPage() {
                 <StatusBadge status={o.status} />
               </div>
               <p className="text-sm text-ink-muted">
-                {o.items.map((i) => `${i.quantity} × ${i.ticketTypeName}`).join(', ')} · {formatLkr(o.totalLkr)}
+                {o.items.map((i) => `${i.quantity} × ${i.ticketTypeName}`).join(', ')} ·{' '}
+                {o.discountLkr > 0 && (
+                  // Show what was saved: original price struck through, then the paid price.
+                  <span className="mr-1 text-ink-subtle line-through">{formatLkr(o.subtotalLkr)}</span>
+                )}
+                <span className="font-semibold text-ink">{formatLkr(o.totalLkr)}</span>
               </p>
+              {o.discountLkr > 0 && (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                  Promo {o.promoCode}: − {formatLkr(o.discountLkr)}
+                </p>
+              )}
               <p className="text-xs text-ink-subtle">Ordered {formatDateTime(o.createdAt)}</p>
             </div>
             {o.status === 'Pending' && (

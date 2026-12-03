@@ -92,6 +92,20 @@ public class Ticket
     }
 
     /// <summary>
+    /// Offline gates: an offline scan that synced later turned out to be EARLIER than
+    /// the scan we already recorded. "First scan wins", so UsedAt moves back to it.
+    /// </summary>
+    public void MoveUsedAtEarlier(DateTime earlierUtc)
+    {
+        if (Status != TicketStatus.Used || UsedAt is null || earlierUtc >= UsedAt)
+        {
+            throw new Exceptions.InvalidStateException("Only a used ticket's scan time can move, and only earlier.");
+        }
+
+        UsedAt = earlierUtc;
+    }
+
+    /// <summary>
     /// Creates a valid ticket. The code depends on the ticket's own id, so the id is
     /// generated first and then passed to <paramref name="createCode"/> (the QR signer).
     /// </summary>

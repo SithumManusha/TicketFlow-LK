@@ -36,6 +36,45 @@ public class Ticket
     /// <summary>When it was scanned at the gate.</summary>
     public DateTime? UsedAt { get; private set; }
 
+    /// <summary>A ticket can change hands at most this many times (stops ticket touting chains).</summary>
+    public const int MaxTransfers = 2;
+
+    /// <summary>If this ticket came from a transfer: the ticket it replaced.</summary>
+    public Guid? TransferredFromTicketId { get; private set; }
+
+    /// <summary>How many transfers led to this ticket (0 for a ticket bought directly).</summary>
+    public int TransferCount { get; private set; }
+
+    /// <summary>
+    /// Why this ticket can't be given away right now, or null if it can.
+    /// (The service also checks the event hasn't started.)
+    /// </summary>
+    public string? WhyNotTransferable()
+    {
+        if (Status != TicketStatus.Valid) return $"This ticket is {Status} and can't be transferred.";
+        if (TransferCount >= MaxTransfers) return $"A ticket can be transferred at most {MaxTransfers} times.";
+        return null;
+    }
+
+    /// <summary>
+    /// Creates the NEW ticket for the recipient, with a brand-new id and therefore a
+    /// brand-new signed QR code. The caller marks THIS ticket Transferred in the same
+    /// transaction, so the old QR code stops working at the gate.
+    /// </summary>
+    public Ticket CreateTransferTo(Guid newOwnerId, DateTime nowUtc, Func<Guid, string> createCode)
+    {
+        var reason = WhyNotTransferable();
+        if (reason is not null)
+        {
+            throw new Exceptions.InvalidStateException(reason);
+        }
+
+        var copy = Issue(OrderId, EventId, TicketTypeId, newOwnerId, nowUtc, createCode);
+        copy.TransferredFromTicketId = Id;
+        copy.TransferCount = TransferCount + 1;
+        return copy;
+    }
+
     /// <summary>
     /// Scanned at the gate: the ticket can't be used again.
     /// (The database also enforces "one check-in per ticket" with a unique index,

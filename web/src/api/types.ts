@@ -134,7 +134,7 @@ export type PromoCodeInput = {
 
 export type Checkout = { checkoutUrl: string; sessionId: string; expiresAt: string }
 
-export type TicketStatus = 'Valid' | 'Used' | 'Cancelled'
+export type TicketStatus = 'Valid' | 'Used' | 'Cancelled' | 'Transferred'
 
 export type MyTicket = {
   id: string

@@ -55,4 +55,22 @@ public class MeController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<OrderDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Orders(CancellationToken cancellationToken) =>
         Ok(await _bookings.ListMineAsync(User.GetUserId(), cancellationToken));
+
+    /// <summary>
+    /// Give one of my tickets to another registered (confirmed) user by email.
+    /// The old QR stops working; the recipient gets a new ticket and both get an email.
+    /// </summary>
+    /// <response code="200">Transferred.</response>
+    /// <response code="404">Not my ticket, or no confirmed account with that email.</response>
+    /// <response code="409">Already used/transferred, transferred twice already, or the event started.</response>
+    [HttpPost("tickets/{id:guid}/transfer")]
+    [ProducesResponseType(typeof(TransferResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> TransferTicket(Guid id, TransferTicketRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _tickets.TransferAsync(User.GetUserId(), id, request, cancellationToken);
+        return result.Succeeded ? Ok(result.Value) : this.Failure(result);
+    }
 }

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { MyTicket } from '../api/types'
 import { Alert, EmptyState, PageTitle, Skeleton } from '../components/ui'
+import { TransferButton } from '../components/TransferTicketModal'
 import { WalletTicket } from '../components/WalletTicket'
 
 const HINT_KEY = 'ticketflow.a2hs-hint-dismissed'
@@ -44,7 +45,7 @@ export function MyTicketsPage() {
       {upcoming.length > 0 && (
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           {upcoming.map((t) => (
-            <WalletTicket key={t.id} ticket={t} />
+            <WalletTicket key={t.id} ticket={t} actions={<TransferButton ticket={t} />} />
           ))}
         </div>
       )}

@@ -546,6 +546,12 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TicketTypeId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("TransferCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("TransferredFromTicketId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UsedAt")
                         .HasColumnType("timestamp with time zone");
 

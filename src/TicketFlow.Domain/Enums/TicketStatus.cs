@@ -10,5 +10,8 @@ public enum TicketStatus
     Used = 1,
 
     /// <summary>No longer valid (e.g. event cancelled and refunded).</summary>
-    Cancelled = 2
+    Cancelled = 2,
+
+    /// <summary>Given to someone else: this QR code is dead, the new owner has a new ticket.</summary>
+    Transferred = 3
 }

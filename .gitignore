@@ -499,3 +499,4 @@ coverage-report/
 # Production compose secrets
 .env.prod
 
+load-tests/results/

@@ -28,6 +28,9 @@ namespace TicketFlow.Infrastructure.Bookings;
 ///     the order INSERT and the ticket UPDATE in one transaction).
 ///  4. OptimisticRetry forgets everything EF was tracking, waits a short random
 ///     time and runs the attempt again with fresh numbers (max 5 attempts).
+///     Retries of a reservation LOCK the ticket_types rows (SELECT ... FOR UPDATE), so
+///     under a big rush the losers queue up instead of losing race after race
+///     (optimistic first, pessimistic on retry; see docs/load-test.md).
 ///  The database CHECK constraint (Sold + Held &lt;= Capacity) is the final safety net.
 ///
 /// EXPIRED HOLDS: a Pending order past ExpiresAt keeps its seats Held until
@@ -96,12 +99,33 @@ public sealed class BookingService : IBookingService
         activity?.SetTag("ticketflow.items", request.Items.Count);
         activity?.SetTag("ticketflow.quantity", request.Items.Sum(i => i.Quantity));
 
+        var attemptNumber = 0;
         var result = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Reserve for user {userId}",
-            attempt: () =>
+            attempt: async () =>
             {
                 _staleReleasedTicketTypes.Clear(); // each retry starts from scratch
-                return TryReserveOnceAsync(userId, request, cancellationToken);
+                attemptNumber++;
+
+                // 1st try: optimistic, no locks (the normal, quiet case).
+                if (attemptNumber == 1)
+                {
+                    return await TryReserveOnceAsync(userId, request, lockRows: false, cancellationToken);
+                }
+
+                // We already lost a race, so this ticket type is "hot" (a big on-sale moment).
+                // Retrying optimistically again would mostly lose again: with 500 buyers only
+                // ONE wins each round. So retries queue up instead: SELECT ... FOR UPDATE locks
+                // the ticket_types rows until our transaction ends, and the other retriers
+                // wait their turn. Found with the k6 spike test (docs/load-test.md).
+                await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+                var attemptResult = await TryReserveOnceAsync(userId, request, lockRows: true, cancellationToken);
+                if (attemptResult.Succeeded)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+
+                return attemptResult; // not committed = rolled back when disposed (nothing was written)
             },
             onGiveUp: () => Result<OrderDto>.Failure(ErrorType.Conflict, TooBusy),
             cancellationToken);
@@ -123,15 +147,21 @@ public sealed class BookingService : IBookingService
     }
 
     /// <summary>One complete reservation attempt. Throws DbUpdateConcurrencyException if it lost a race.</summary>
-    private async Task<Result<OrderDto>> TryReserveOnceAsync(Guid userId, ReserveRequest request, CancellationToken cancellationToken)
+    private async Task<Result<OrderDto>> TryReserveOnceAsync(Guid userId, ReserveRequest request, bool lockRows, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var ticketTypeIds = request.Items.Select(i => i.TicketTypeId).ToList();
 
         // TRACKED on purpose: we will change Held and EF must remember the xmin it read.
-        var ticketTypes = await _db.TicketTypes
-            .Where(t => ticketTypeIds.Contains(t.Id))
-            .ToListAsync(cancellationToken);
+        // With lockRows (a retry, inside a transaction) the rows are also locked until commit.
+        // ORDER BY "Id": everyone locks in the same order, so two orders can't deadlock.
+        var ticketTypes = lockRows
+            ? await _db.TicketTypes
+                .FromSql($"""SELECT *, xmin FROM ticket_types WHERE "Id" = ANY({ticketTypeIds.ToArray()}) ORDER BY "Id" FOR UPDATE""")
+                .ToListAsync(cancellationToken)
+            : await _db.TicketTypes
+                .Where(t => ticketTypeIds.Contains(t.Id))
+                .ToListAsync(cancellationToken);
 
         if (ticketTypes.Count != ticketTypeIds.Count)
         {

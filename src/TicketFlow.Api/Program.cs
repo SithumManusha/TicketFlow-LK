@@ -134,7 +134,17 @@ builder.Services
 
 // SignalR (live updates) + our IRealtimeNotifier that uses it. Replace() swaps out the
 // "do nothing" notifier the Infrastructure layer registered by default.
-builder.Services.AddSignalR();
+var signalR = builder.Services.AddSignalR();
+// Optional Redis "backplane": with SEVERAL API instances behind a load balancer, a
+// browser is connected to only one of them. The backplane forwards every SignalR
+// message through Redis so all instances can reach all browsers. One instance (the
+// default here) doesn't need it, so it is off unless SignalR:UseRedisBackplane=true.
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConnection) && builder.Configuration.GetValue("SignalR:UseRedisBackplane", false))
+{
+    signalR.AddStackExchangeRedis(redisConnection, options =>
+        options.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("ticketflow"));
+}
 // Clients.User(id) in NotificationsHub uses our JWT's "sub" claim as the user id.
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, SubClaimUserIdProvider>();
 builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifier, SignalRRealtimeNotifier>());

@@ -26,5 +26,14 @@ services:
       - "1025:1025"   # SMTP (the API sends mail here)
       - "8025:8025"   # Web UI: http://localhost:8025
 
+  # Redis: a fast in-memory store. The API caches the public event catalogue here.
+  # (Optional: if it is not running the API simply reads from PostgreSQL.)
+  redis:
+    image: redis:7-alpine
+    container_name: ticketflow-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
 volumes:
   pgdata:

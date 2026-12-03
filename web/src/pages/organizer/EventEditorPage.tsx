@@ -9,6 +9,7 @@ import { Alert, Field, PageTitle, Spinner } from '../../components/ui'
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/format'
 import { CheckInPanel, ImagePanel, StaffPanel } from './EventExtrasPanels'
 import { AttendeesPanel, SalesPanel } from './SalesPanels'
+import { PromoCodesPanel } from './PromoCodesPanel'
 import { TicketTypesPanel } from './TicketTypesPanel'
 
 /**
@@ -48,6 +49,7 @@ export function EventEditorPage() {
         <>
           <StatusPanel event={event.data} />
           <TicketTypesPanel event={event.data} />
+          {event.data.status !== 'Cancelled' && <PromoCodesPanel eventId={event.data.id} />}
           <div className="grid gap-6 lg:grid-cols-2">
             <ImagePanel event={event.data} />
             <StaffPanel eventId={event.data.id} />

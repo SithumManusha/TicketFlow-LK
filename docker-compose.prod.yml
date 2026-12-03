@@ -6,6 +6,7 @@
 # Copy .env.prod.example to .env.prod and fill in real values first (.env.prod is git-ignored).
 # Host ports are different from the dev setup (5433/5107/5173/8025) so both can run at once:
 #   web http://localhost:8081   api http://localhost:8082   db localhost:5434   mailpit http://localhost:8026
+#   telemetry (Aspire) http://localhost:18890
 name: ticketflow-prod
 
 services:
@@ -50,6 +51,8 @@ services:
       ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       ConnectionStrings__Redis: redis:6379
       Caching__Enabled: ${CACHING_ENABLED:-true}
+      # Traces + metrics to the dashboard below; set OTEL_ENDPOINT empty to switch off.
+      OpenTelemetry__OtlpEndpoint: ${OTEL_ENDPOINT-http://aspire-dashboard:18889}
       Jwt__Key: ${JWT_KEY}
       Qr__SigningKey: ${QR_SIGNING_KEY}
       Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL}
@@ -104,6 +107,17 @@ services:
     restart: unless-stopped
     ports:
       - "8026:8025"
+
+  # OpenTelemetry dashboard for this local production-like stack: http://localhost:18889 is
+  # NOT published; only the web UI is, and only on this machine (127.0.0.1).
+  # In a real deployment send OTLP to your monitoring service instead and remove this.
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    restart: unless-stopped
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:18890:18888"
 
 volumes:
   pgdata-prod:

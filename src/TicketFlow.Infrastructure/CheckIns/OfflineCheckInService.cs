@@ -8,6 +8,7 @@ using TicketFlow.Application.CheckIns;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
+using TicketFlow.Infrastructure.Observability;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure.CheckIns;
@@ -103,7 +104,11 @@ public sealed class OfflineCheckInService : IOfflineCheckInService
         var results = new List<SyncItemResultDto>(request.Items.Count);
         for (var i = 0; i < request.Items.Count; i++)
         {
-            results.Add(await SyncOneAsync(userId, request.EventId, i, request.Items[i], cancellationToken));
+            var item = await SyncOneAsync(userId, request.EventId, i, request.Items[i], cancellationToken);
+            results.Add(item);
+            TicketFlowMetrics.CheckIns.Add(1,
+                TicketFlowMetrics.Tag("result", item.Result.ToString()),
+                TicketFlowMetrics.Tag("mode", "offline-sync"));
             _db.ChangeTracker.Clear(); // each scan is its own small transaction
         }
 

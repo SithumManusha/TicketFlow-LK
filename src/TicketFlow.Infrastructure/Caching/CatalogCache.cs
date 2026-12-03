@@ -26,14 +26,12 @@ public sealed class CatalogCache
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly IDistributedCache _cache;
-    private readonly TicketFlowMetrics _metrics;
     private readonly ILogger<CatalogCache> _logger;
     private long _pausedUntilTicks;
 
-    public CatalogCache(IDistributedCache cache, TicketFlowMetrics metrics, ILogger<CatalogCache> logger)
+    public CatalogCache(IDistributedCache cache, ILogger<CatalogCache> logger)
     {
         _cache = cache;
-        _metrics = metrics;
         _logger = logger;
     }
 
@@ -86,12 +84,12 @@ public sealed class CatalogCache
             var tag = new KeyValuePair<string, object?>("kind", kind);
             if (bytes is null)
             {
-                _metrics.CacheMisses.Add(1, tag);
+                TicketFlowMetrics.CacheMisses.Add(1, tag);
                 _logger.LogDebug("Cache MISS {Key}", key);
                 return null;
             }
 
-            _metrics.CacheHits.Add(1, tag);
+            TicketFlowMetrics.CacheHits.Add(1, tag);
             _logger.LogDebug("Cache HIT {Key}", key);
             return JsonSerializer.Deserialize<T>(bytes, Json);
         }

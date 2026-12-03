@@ -42,6 +42,7 @@ internal static class OptimisticRetry
                     operation, attemptNumber, MaxAttempts);
 
                 db.ChangeTracker.Clear();
+                Observability.TicketFlowMetrics.ReserveConcurrencyRetries.Add(1);
 
                 if (attemptNumber < MaxAttempts)
                 {

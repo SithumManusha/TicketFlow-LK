@@ -89,6 +89,7 @@ public sealed class ProcessWaitlistJob
             }
 
             made.Add(step.Offer!);
+            Observability.TicketFlowMetrics.OrdersReserved.Add(1, Observability.TicketFlowMetrics.Tag("source", "waitlist"));
         }
 
         if (made.Count == 0)

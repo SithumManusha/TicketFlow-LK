@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next'
 import { Badge } from './ui'
 
 type Tone = Parameters<typeof Badge>[0]['tone']
 
 /** A small coloured pill for statuses (Pending, Paid, Valid, Used, Published, ...). */
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation()
   const tone: Tone =
     (
       {
@@ -22,5 +24,6 @@ export function StatusBadge({ status }: { status: string }) {
       } as Record<string, Tone>
     )[status] ?? 'neutral'
 
-  return <Badge tone={tone}>{status}</Badge>
+  // Known statuses are translated (status.Paid ...); anything new is shown as the API sent it.
+  return <Badge tone={tone}>{t(`status.${status}`, { defaultValue: status })}</Badge>
 }

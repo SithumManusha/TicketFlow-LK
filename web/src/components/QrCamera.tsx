@@ -1,5 +1,6 @@
 import { Html5Qrcode } from 'html5-qrcode'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * Live camera preview that calls onScan(text) whenever it reads a QR code.
@@ -8,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
  * Opening the dev server from a phone via http://192.168.x.x will NOT get camera access.
  */
 export function QrCamera({ onScan, paused }: { onScan: (text: string) => void; paused: boolean }) {
+  const { t } = useTranslation()
   const elementId = 'qr-camera'
   const scanner = useRef<Html5Qrcode | null>(null)
   const [running, setRunning] = useState(false)
@@ -24,7 +26,7 @@ export function QrCamera({ onScan, paused }: { onScan: (text: string) => void; p
   const start = async () => {
     setError(null)
     if (!window.isSecureContext) {
-      setError('The camera only works on https:// pages or on http://localhost. Use manual entry below, or open the app over HTTPS.')
+      setError(t('scan.cameraNeedsHttps'))
       return
     }
     try {
@@ -41,7 +43,7 @@ export function QrCamera({ onScan, paused }: { onScan: (text: string) => void; p
       )
       setRunning(true)
     } catch (err) {
-      setError(`Could not start the camera: ${err instanceof Error ? err.message : String(err)}`)
+      setError(t('scan.cameraFailed', { reason: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -68,11 +70,11 @@ export function QrCamera({ onScan, paused }: { onScan: (text: string) => void; p
       {error && <p className="text-sm text-rose-700">{error}</p>}
       {running ? (
         <button type="button" className="btn-secondary" onClick={stop}>
-          Stop camera
+          {t('scan.stopCamera')}
         </button>
       ) : (
         <button type="button" className="btn-primary" onClick={start}>
-          Start camera
+          {t('scan.startCamera')}
         </button>
       )}
     </div>

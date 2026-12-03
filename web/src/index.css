@@ -12,13 +12,17 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/bricolage-grotesque";
+/* Sinhala and Tamil letters (Inter has none). The browser only downloads them when such
+   letters are on the page, thanks to unicode-range in these font files. */
+@import "@fontsource-variable/noto-sans-sinhala";
+@import "@fontsource-variable/noto-sans-tamil";
 
 /* Dark mode follows a "dark" class on <html> (set by ThemeProvider), not only the OS. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-sans: "Inter Variable", "Noto Sans Sinhala Variable", "Noto Sans Tamil Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", "Noto Sans Sinhala Variable", "Noto Sans Tamil Variable", ui-sans-serif, sans-serif;
 
   --color-brand-50: #fdf2f4;
   --color-brand-100: #fce7eb;

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { MyTicket } from '../api/types'
 import { eventColors } from '../lib/eventColors'
 import { dateParts } from '../lib/format'
@@ -12,13 +13,14 @@ import { TicketQr } from './TicketQr'
  * The QR stays on white in dark mode too, because scanners need the contrast.
  */
 export function WalletTicket({ ticket, actions }: { ticket: MyTicket; actions?: ReactNode }) {
+  const { t } = useTranslation()
   const colors = eventColors(ticket.eventId)
   const d = dateParts(ticket.startsAt)
   const valid = ticket.status === 'Valid'
 
   return (
     <article
-      aria-label={`Ticket for ${ticket.eventTitle}`}
+      aria-label={t('tickets.ticketFor', { event: ticket.eventTitle })}
       className={`ticket-notches mx-auto w-full max-w-sm overflow-hidden rounded-3xl shadow-xl shadow-black/10 ${valid ? '' : 'opacity-75 grayscale-[60%]'}`}
       style={{ ['--notch-y' as string]: '236px' }}
     >
@@ -33,17 +35,17 @@ export function WalletTicket({ ticket, actions }: { ticket: MyTicket; actions?: 
         <h2 className="mt-5 line-clamp-2 font-display text-2xl font-extrabold leading-tight">{ticket.eventTitle}</h2>
         <dl className="absolute inset-x-5 bottom-5 grid grid-cols-3 gap-2 text-sm">
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">Date</dt>
+            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">{t('tickets.date')}</dt>
             <dd className="font-bold">
               {d.day} {d.month}
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">Time</dt>
+            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">{t('tickets.time')}</dt>
             <dd className="font-bold">{d.time}</dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">City</dt>
+            <dt className="text-[10px] font-semibold uppercase tracking-wider opacity-75">{t('tickets.city')}</dt>
             <dd className="truncate font-bold">{ticket.city}</dd>
           </div>
         </dl>
@@ -61,7 +63,7 @@ export function WalletTicket({ ticket, actions }: { ticket: MyTicket; actions?: 
             <span aria-hidden className="text-4xl">
               {ticket.status === 'Used' ? '✅' : '⛔'}
             </span>
-            {ticket.status === 'Used' ? 'Already scanned' : `Ticket ${ticket.status.toLowerCase()}`}
+            {ticket.status === 'Used' ? t('tickets.alreadyScanned') : t('tickets.ticketStatus', { status: t(`status.${ticket.status}`, { defaultValue: ticket.status }) })}
           </div>
         )}
         <div className="flex w-full items-center justify-between gap-2">

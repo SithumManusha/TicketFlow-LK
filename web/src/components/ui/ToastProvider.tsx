@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ToastContext, type Toast, type ToastKind } from './toast'
 
 const DISMISS_AFTER_MS = 4000
@@ -9,6 +10,7 @@ const DISMISS_AFTER_MS = 4000
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
+  const { t: translate } = useTranslation()
   const nextId = useRef(1)
 
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), [])
@@ -48,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {icons[t.kind]}
             </span>
             <span className="flex-1">{t.message}</span>
-            <button type="button" onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100" aria-label="Dismiss">
+            <button type="button" onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100" aria-label={translate('scan.dismiss')}>
               ✕
             </button>
           </div>

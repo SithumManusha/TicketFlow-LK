@@ -5,8 +5,10 @@
 //   2. Sends JSON and adds "Authorization: Bearer <access token>" when logged in.
 //   3. If the API answers 401 (access token expired), it uses the refresh token
 //      ONCE to get a new pair and repeats the request. If that fails, you're logged out.
-//   4. Turns error responses (ProblemDetails JSON) into an ApiError you can show.
+//   4. Turns error responses (ProblemDetails JSON) into an ApiError you can show,
+//      translated into the chosen language where we know the message (i18n/serverMessages.ts).
 
+import { translateServerMessage, translateStatusTitle } from '../i18n/serverMessages'
 import { tokenStore } from './tokenStore'
 import type { AuthResponse, ProblemDetails } from './types'
 
@@ -19,10 +21,14 @@ export class ApiError extends Error {
   readonly fieldErrors: Record<string, string[]>
 
   constructor(status: number, problem: ProblemDetails | null) {
-    super(problem?.detail ?? problem?.title ?? `Request failed (${status})`)
+    const title = translateStatusTitle(status, problem?.title ?? 'Error')
+    super(problem?.detail ? translateServerMessage(problem.detail) : title)
     this.status = status
-    this.title = problem?.title ?? 'Error'
-    this.fieldErrors = problem?.errors ?? {}
+    this.title = title
+    // Field messages (from validation) are translated too, where we know them.
+    this.fieldErrors = Object.fromEntries(
+      Object.entries(problem?.errors ?? {}).map(([field, messages]) => [field, messages.map(translateServerMessage)]),
+    )
   }
 
   /** First error message for a form field, matching the API's names case-insensitively ("Title" vs "title"). */

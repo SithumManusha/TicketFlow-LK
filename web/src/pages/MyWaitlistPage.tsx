@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import type { WaitlistEntry, WaitlistStatus } from '../api/types'
@@ -18,23 +19,24 @@ const tone: Record<WaitlistStatus, 'brand' | 'success' | 'warning' | 'neutral' |
 /** "My waitlist": my place in each line, open offers with a countdown, and Leave. */
 export function MyWaitlistPage() {
   const mine = useMyWaitlist()
+  const { t } = useTranslation()
 
   return (
     <div>
-      <PageTitle subtitle="When seats free up, the first person in line gets them held for 15 minutes.">My waitlist</PageTitle>
+      <PageTitle subtitle={t('waitlist.subtitle')}>{t('waitlist.title')}</PageTitle>
       {mine.isLoading && <Skeleton className="h-40" />}
-      {mine.isError && <Alert>Couldn't load your waitlist.</Alert>}
+      {mine.isError && <Alert>{t('waitlist.loadFailed')}</Alert>}
       {mine.data?.length === 0 && (
         <EmptyState
           icon="⏳"
-          title="You're not waiting for anything"
+          title={t('waitlist.emptyTitle')}
           action={
             <Link to="/" className="btn-primary">
-              Browse events
+              {t('common.browseEvents')}
             </Link>
           }
         >
-          If a ticket type is sold out, press <strong>Join waitlist</strong> on the event page.
+          <Trans i18nKey="waitlist.emptyText" components={{ strong: <strong /> }} />
         </EmptyState>
       )}
       <ul className="space-y-3">
@@ -49,15 +51,16 @@ export function MyWaitlistPage() {
 function WaitlistRow({ entry }: { entry: WaitlistEntry }) {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { t } = useTranslation()
   const countdown = useCountdown(entry.status === 'Offered' ? entry.offerExpiresAt : null)
 
   const leave = useMutation({
     mutationFn: () => api(`/api/me/waitlist/${entry.id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      toast.show('You left the waitlist.')
+      toast.show(t('waitlist.left'))
       queryClient.invalidateQueries({ queryKey: ['my-waitlist'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not leave the waitlist.'),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('waitlist.leaveFailed')),
   })
 
   return (
@@ -70,14 +73,14 @@ function WaitlistRow({ entry }: { entry: WaitlistEntry }) {
           {entry.quantity} × {entry.ticketTypeName} · {formatDateTime(entry.eventStartsAt)}
         </p>
       </div>
-      <Badge tone={tone[entry.status]}>{entry.status}</Badge>
+      <Badge tone={tone[entry.status]}>{t(`status.${entry.status}`)}</Badge>
       {entry.status === 'Waiting' && (
         <>
-          <span className="font-display text-2xl font-extrabold" aria-label={`Position ${entry.position} in line`}>
+          <span className="font-display text-2xl font-extrabold" aria-label={t('waitlist.positionLabel', { position: entry.position })}>
             #{entry.position}
           </span>
           <button type="button" className="btn-ghost px-3 py-1.5 text-rose-600" disabled={leave.isPending} onClick={() => leave.mutate()}>
-            Leave
+            {t('waitlist.leave')}
           </button>
         </>
       )}
@@ -85,7 +88,7 @@ function WaitlistRow({ entry }: { entry: WaitlistEntry }) {
         <>
           <span className="font-mono text-lg font-bold tabular-nums">{countdown.text}</span>
           <Link to={`/orders/${entry.offerOrderId}/pay`} className="btn-primary">
-            Pay now
+            {t('waitlist.payNow')}
           </Link>
         </>
       )}

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { api, ApiError } from '../api/client'
 import type { MyTicket } from '../api/types'
 import { Alert, Modal } from './ui'
@@ -14,11 +15,12 @@ export function TransferButton({ ticket }: { ticket: MyTicket }) {
   const [email, setEmail] = useState('')
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { t } = useTranslation()
 
   const transfer = useMutation({
     mutationFn: () => api<{ recipientEmail: string }>(`/api/me/tickets/${ticket.id}/transfer`, { method: 'POST', body: { email } }),
     onSuccess: (result) => {
-      toast.success(`Ticket sent to ${result.recipientEmail}.`)
+      toast.success(t('transfer.sent', { email: result.recipientEmail }))
       setOpen(false)
       setEmail('')
       queryClient.invalidateQueries({ queryKey: ['my-tickets'] })
@@ -33,25 +35,28 @@ export function TransferButton({ ticket }: { ticket: MyTicket }) {
   return (
     <>
       <button type="button" className="btn-secondary w-full border-slate-300 bg-white text-slate-800 hover:bg-slate-100" onClick={() => setOpen(true)}>
-        ↗ Transfer
+        ↗ {t('transfer.button')}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Transfer this ticket">
+      <Modal open={open} onClose={() => setOpen(false)} title={t('transfer.title')}>
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-ink-muted">
-            Give your <strong>{ticket.ticketTypeName}</strong> ticket for <strong>{ticket.eventTitle}</strong> to someone with a TicketFlow account. Your QR code
-            stops working straight away and they get a new one. A ticket can change hands at most twice.
+            <Trans
+              i18nKey="transfer.explain"
+              values={{ ticketType: ticket.ticketTypeName, event: ticket.eventTitle }}
+              components={{ strong: <strong /> }}
+            />
           </p>
           <label className="block text-sm font-medium">
-            Their email
+            {t('transfer.theirEmail')}
             <input type="email" required autoFocus className="input mt-1" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="friend@example.com" />
           </label>
           {transfer.error instanceof ApiError && <Alert>{transfer.error.allMessages}</Alert>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" className="btn-primary" disabled={transfer.isPending}>
-              {transfer.isPending ? 'Sending…' : 'Transfer ticket'}
+              {transfer.isPending ? t('transfer.sending') : t('transfer.submit')}
             </button>
           </div>
         </form>

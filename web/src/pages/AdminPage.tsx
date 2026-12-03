@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../api/client'
 import type { OrganizerRequest, OrganizerRequestStatus } from '../api/types'
 import { StatusBadge } from '../components/StatusBadge'
@@ -10,6 +11,7 @@ import { formatDateTime } from '../lib/format'
 export function AdminPage() {
   const [status, setStatus] = useState<OrganizerRequestStatus | ''>('Pending')
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const requests = useQuery({
     queryKey: ['organizer-requests', status],
@@ -20,16 +22,16 @@ export function AdminPage() {
 
   return (
     <div>
-      <PageTitle subtitle="People who want to sell tickets on TicketFlow">Organizer requests</PageTitle>
-      <select className="input mb-4 w-48" value={status} onChange={(e) => setStatus(e.target.value as OrganizerRequestStatus | '')} aria-label="Status">
-        <option value="Pending">Pending</option>
-        <option value="Approved">Approved</option>
-        <option value="Rejected">Rejected</option>
-        <option value="">All</option>
+      <PageTitle subtitle={t('admin.subtitle')}>{t('admin.title')}</PageTitle>
+      <select className="input mb-4 w-48" value={status} onChange={(e) => setStatus(e.target.value as OrganizerRequestStatus | '')} aria-label={t('admin.status')}>
+        <option value="Pending">{t('status.Pending')}</option>
+        <option value="Approved">{t('status.Approved')}</option>
+        <option value="Rejected">{t('status.Rejected')}</option>
+        <option value="">{t('home.all')}</option>
       </select>
 
       {requests.isLoading && <Spinner />}
-      {requests.data?.length === 0 && <Alert kind="info">Nothing here.</Alert>}
+      {requests.data?.length === 0 && <Alert kind="info">{t('admin.nothing')}</Alert>}
       <div className="space-y-3">
         {requests.data?.map((r) => (
           <RequestRow key={r.userId} request={r} onChanged={refresh} />
@@ -41,6 +43,7 @@ export function AdminPage() {
 
 function RequestRow({ request: r, onChanged }: { request: OrganizerRequest; onChanged: () => void }) {
   const [reason, setReason] = useState('')
+  const { t } = useTranslation()
 
   const approve = useMutation({
     mutationFn: () => api(`/api/admin/organizer-requests/${r.userId}/approve`, { method: 'POST' }),
@@ -59,18 +62,18 @@ function RequestRow({ request: r, onChanged }: { request: OrganizerRequest; onCh
         <StatusBadge status={r.status} />
       </div>
       <p className="text-sm text-ink-muted">
-        {r.fullName} · {r.email} · {r.phone} · applied {formatDateTime(r.createdAt)}
+        {r.fullName} · {r.email} · {r.phone} · {t('admin.applied', { time: formatDateTime(r.createdAt) })}
       </p>
-      {r.rejectionReason && <p className="text-sm text-rose-700">Reason: {r.rejectionReason}</p>}
+      {r.rejectionReason && <p className="text-sm text-rose-700">{t('admin.reason', { reason: r.rejectionReason })}</p>}
       {error && <Alert>{error.allMessages}</Alert>}
       {r.status === 'Pending' && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button type="button" className="btn-primary" onClick={() => approve.mutate()} disabled={approve.isPending}>
-            Approve
+            {t('admin.approve')}
           </button>
-          <input className="input max-w-xs" placeholder="Reason for rejecting" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <input className="input max-w-xs" placeholder={t('admin.rejectReason')} value={reason} onChange={(e) => setReason(e.target.value)} />
           <button type="button" className="btn-danger" onClick={() => reject.mutate()} disabled={!reason.trim() || reject.isPending}>
-            Reject
+            {t('admin.reject')}
           </button>
         </div>
       )}

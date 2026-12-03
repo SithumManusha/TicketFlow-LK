@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Order } from '../api/types'
@@ -7,14 +8,15 @@ import { Alert, PageTitle, Spinner } from '../components/ui'
 import { formatDateTime, formatLkr } from '../lib/format'
 
 export function MyOrdersPage() {
+  const { t } = useTranslation()
   const orders = useQuery({ queryKey: ['my-orders'], queryFn: () => api<Order[]>('/api/me/orders') })
 
   return (
     <div>
-      <PageTitle>My orders</PageTitle>
+      <PageTitle>{t('orders.title')}</PageTitle>
       {orders.isLoading && <Spinner />}
-      {orders.isError && <Alert>Couldn't load your orders.</Alert>}
-      {orders.data?.length === 0 && <Alert kind="info">You haven't ordered anything yet.</Alert>}
+      {orders.isError && <Alert>{t('orders.loadFailed')}</Alert>}
+      {orders.data?.length === 0 && <Alert kind="info">{t('orders.empty')}</Alert>}
       <div className="space-y-3">
         {orders.data?.map((o) => (
           <div key={o.id} className="card flex flex-wrap items-center justify-between gap-3 p-4">
@@ -33,19 +35,19 @@ export function MyOrdersPage() {
               </p>
               {o.discountLkr > 0 && (
                 <p className="text-xs text-emerald-600 dark:text-emerald-400">
-                  Promo {o.promoCode}: − {formatLkr(o.discountLkr)}
+                  {t('orders.promoSaved', { code: o.promoCode, amount: formatLkr(o.discountLkr) })}
                 </p>
               )}
-              <p className="text-xs text-ink-subtle">Ordered {formatDateTime(o.createdAt)}</p>
+              <p className="text-xs text-ink-subtle">{t('orders.orderedAt', { time: formatDateTime(o.createdAt) })}</p>
             </div>
             {o.status === 'Pending' && (
               <Link to={`/orders/${o.id}/pay`} className="btn-primary">
-                Pay now
+                {t('waitlist.payNow')}
               </Link>
             )}
             {o.status === 'Paid' && (
               <Link to="/my/tickets" className="btn-secondary">
-                View tickets
+                {t('orders.viewTickets')}
               </Link>
             )}
           </div>

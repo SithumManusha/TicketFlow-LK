@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { api } from '../api/client'
 import { Alert, PageTitle } from '../components/ui'
@@ -7,6 +8,7 @@ import { Alert, PageTitle } from '../components/ui'
 export function RegisterDonePage() {
   const email = (useLocation().state as { email?: string } | null)?.email
   const [resent, setResent] = useState(false)
+  const { t } = useTranslation()
 
   const resend = async () => {
     if (!email) return
@@ -16,25 +18,25 @@ export function RegisterDonePage() {
 
   return (
     <div className="mx-auto max-w-md text-center">
-      <PageTitle>Check your email</PageTitle>
+      <PageTitle>{t('registerDone.title')}</PageTitle>
       <div className="card space-y-4 p-6 text-left">
         <p>
-          We sent a confirmation link to <strong>{email ?? 'your email address'}</strong>. Click it, then log in.
+          <Trans i18nKey="registerDone.sent" values={{ email: email ?? t('registerDone.yourEmail') }} components={{ strong: <strong /> }} />
         </p>
         <Alert kind="info">
-          In development every email lands in Mailpit:{' '}
+          {t('registerDone.mailpit')}{' '}
           <a className="font-semibold underline" href="http://localhost:8025" target="_blank" rel="noreferrer">
             http://localhost:8025
           </a>
         </Alert>
         {email && (
           <button type="button" className="btn-secondary" onClick={resend} disabled={resent}>
-            {resent ? 'Sent again ✓' : 'Resend the email'}
+            {resent ? t('registerDone.sentAgain') : t('registerDone.resend')}
           </button>
         )}
         <p>
           <Link to="/login" className="font-semibold text-brand-700">
-            Go to login →
+            {t('registerDone.goToLogin')} →
           </Link>
         </p>
       </div>

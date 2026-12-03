@@ -14,16 +14,32 @@ public sealed class SignalRRealtimeNotifier : IRealtimeNotifier
 {
     private readonly IHubContext<EventsHub> _events;
     private readonly IHubContext<CheckInsHub> _checkIns;
+    private readonly IHubContext<NotificationsHub> _notifications;
     private readonly ILogger<SignalRRealtimeNotifier> _logger;
 
     public SignalRRealtimeNotifier(
         IHubContext<EventsHub> events,
         IHubContext<CheckInsHub> checkIns,
+        IHubContext<NotificationsHub> notifications,
         ILogger<SignalRRealtimeNotifier> logger)
     {
         _events = events;
         _checkIns = checkIns;
+        _notifications = notifications;
         _logger = logger;
+    }
+
+    public async Task WaitlistOfferAsync(Guid userId, Guid orderId, DateTime expiresAtUtc, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _notifications.Clients.User(userId.ToString())
+                .SendAsync("WaitlistOffer", orderId, expiresAtUtc, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not send WaitlistOffer to user {UserId}", userId);
+        }
     }
 
     public async Task SeatsChangedAsync(Guid eventId, Guid ticketTypeId, int available, CancellationToken cancellationToken = default)

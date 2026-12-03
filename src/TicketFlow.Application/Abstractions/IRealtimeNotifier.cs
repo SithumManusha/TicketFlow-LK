@@ -16,6 +16,9 @@ public interface IRealtimeNotifier
 
     /// <summary>Someone was checked in at the gate.</summary>
     Task CheckInCountChangedAsync(Guid eventId, int count, CancellationToken cancellationToken = default);
+
+    /// <summary>Tell ONE user (all their open tabs) that seats from the waitlist are held for them.</summary>
+    Task WaitlistOfferAsync(Guid userId, Guid orderId, DateTime expiresAtUtc, CancellationToken cancellationToken = default);
 }
 
 /// <summary>An IRealtimeNotifier that does nothing (default until SignalR is registered).</summary>
@@ -24,4 +27,6 @@ public sealed class NullRealtimeNotifier : IRealtimeNotifier
     public Task SeatsChangedAsync(Guid eventId, Guid ticketTypeId, int available, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task CheckInCountChangedAsync(Guid eventId, int count, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task WaitlistOfferAsync(Guid userId, Guid orderId, DateTime expiresAtUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

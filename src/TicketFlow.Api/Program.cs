@@ -135,6 +135,8 @@ builder.Services
 // SignalR (live updates) + our IRealtimeNotifier that uses it. Replace() swaps out the
 // "do nothing" notifier the Infrastructure layer registered by default.
 builder.Services.AddSignalR();
+// Clients.User(id) in NotificationsHub uses our JWT's "sub" claim as the user id.
+builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, SubClaimUserIdProvider>();
 builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifier, SignalRRealtimeNotifier>());
 
 // Authorization: decides what an authenticated user may do ([Authorize], roles, policies).
@@ -277,6 +279,7 @@ app.MapTicketFlowHealthChecks();
 // Live update endpoints (SignalR hubs).
 app.MapHub<EventsHub>("/hubs/events");
 app.MapHub<CheckInsHub>("/hubs/checkins");
+app.MapHub<NotificationsHub>("/hubs/notifications");
 
 // Background jobs (Hangfire). Disabled in the "Testing" environment (tests run jobs directly).
 if (BackgroundJobsSetup.IsEnabled(app.Configuration))

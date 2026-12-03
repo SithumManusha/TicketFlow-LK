@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Domain.Enums;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure.Realtime;
@@ -14,11 +15,13 @@ public sealed class SeatAvailabilityPublisher
 {
     private readonly AppDbContext _db;
     private readonly IRealtimeNotifier _notifier;
+    private readonly IBackgroundJobs _jobs;
 
-    public SeatAvailabilityPublisher(AppDbContext db, IRealtimeNotifier notifier)
+    public SeatAvailabilityPublisher(AppDbContext db, IRealtimeNotifier notifier, IBackgroundJobs jobs)
     {
         _db = db;
         _notifier = notifier;
+        _jobs = jobs;
     }
 
     public async Task PublishAsync(IEnumerable<Guid> ticketTypeIds, CancellationToken cancellationToken = default)
@@ -38,6 +41,22 @@ public sealed class SeatAvailabilityPublisher
         foreach (var row in rows)
         {
             await _notifier.SeatsChangedAsync(row.EventId, row.Id, row.Available, cancellationToken);
+        }
+
+        // WAITLIST: this class runs after EVERY saved seat change (reserve, cancel, payment,
+        // expiry, webhook), so it's the one place that notices "seats came back" or "an offer
+        // was paid / ran out". If anyone is queueing for these ticket types, queue a
+        // ProcessWaitlistJob run. The job decides what (if anything) to do, and running it
+        // when nothing changed is harmless.
+        var withQueue = await _db.WaitlistEntries
+            .AsNoTracking()
+            .Where(w => ids.Contains(w.TicketTypeId) && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered))
+            .Select(w => w.TicketTypeId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var ticketTypeId in withQueue)
+        {
+            _jobs.EnqueueWaitlist(ticketTypeId);
         }
     }
 }

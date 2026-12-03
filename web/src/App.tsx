@@ -10,6 +10,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MyOrdersPage } from './pages/MyOrdersPage'
 import { MyTicketsPage } from './pages/MyTicketsPage'
+import { MyWaitlistPage } from './pages/MyWaitlistPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PayOrderPage } from './pages/PayOrderPage'
 import { RegisterDonePage } from './pages/RegisterDonePage'
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="checkout/cancel" element={<RequireAuth><CheckoutCancelPage /></RequireAuth>} />
         <Route path="my/tickets" element={<RequireAuth><MyTicketsPage /></RequireAuth>} />
         <Route path="my/orders" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
+        <Route path="my/waitlist" element={<RequireAuth><MyWaitlistPage /></RequireAuth>} />
         <Route path="become-organizer" element={<RequireAuth><BecomeOrganizerPage /></RequireAuth>} />
 
         {/* Organizer area */}

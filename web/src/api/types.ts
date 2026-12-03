@@ -235,3 +235,21 @@ export type CurrentUser = {
   name: string
   roles: Role[]
 }
+
+export type WaitlistStatus = 'Waiting' | 'Offered' | 'Accepted' | 'Expired' | 'Cancelled'
+
+/** One of my waitlist entries (position while Waiting; order + deadline while Offered). */
+export type WaitlistEntry = {
+  id: string
+  eventId: string
+  eventTitle: string
+  eventStartsAt: string
+  ticketTypeId: string
+  ticketTypeName: string
+  quantity: number
+  status: WaitlistStatus
+  position: number | null
+  createdAt: string
+  offerOrderId: string | null
+  offerExpiresAt: string | null
+}

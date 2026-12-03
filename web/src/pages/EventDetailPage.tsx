@@ -7,6 +7,7 @@ import { useAuth } from '../auth/useAuth'
 import { EventImage, SeatsBadge } from '../components/EventCard'
 import { LiveDot } from '../components/LiveDot'
 import { useLiveSeats } from '../components/useLive'
+import { JoinWaitlist } from '../components/Waitlist'
 import { Alert, Skeleton } from '../components/ui'
 import { useToast } from '../components/ui/toast'
 import { dateParts, formatDateTime, formatLkr } from '../lib/format'
@@ -119,7 +120,12 @@ export function EventDetailPage() {
                       {t.available > 0 ? `${t.available} left` : 'Sold out'}
                     </p>
                   </div>
-                  <Stepper label={t.name} value={qty} max={max} onChange={(q) => setQuantity(t.id, q)} />
+                  {/* Sold out + logged in: offer the waitlist instead of the quantity picker. */}
+                  {t.available === 0 && user ? (
+                    <JoinWaitlist eventId={e.id} ticketTypeId={t.id} ticketTypeName={t.name} />
+                  ) : (
+                    <Stepper label={t.name} value={qty} max={max} onChange={(q) => setQuantity(t.id, q)} />
+                  )}
                 </li>
               )
             })}

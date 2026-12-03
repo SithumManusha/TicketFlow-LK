@@ -64,6 +64,20 @@ export function PayOrderPage() {
             <span>{formatLkr(item.lineTotalLkr)}</span>
           </div>
         ))}
+        {o.discountLkr > 0 && (
+          <>
+            <div className="flex justify-between border-t border-line pt-3 text-sm text-ink-muted">
+              <span>Subtotal</span>
+              <span>{formatLkr(o.subtotalLkr)}</span>
+            </div>
+            <div className="flex justify-between text-sm font-semibold text-lagoon-700 dark:text-lagoon-300">
+              <span>
+                Promo <span className="rounded bg-lagoon-600/15 px-1.5 py-0.5 font-mono text-xs">{o.promoCode}</span>
+              </span>
+              <span>− {formatLkr(o.discountLkr)}</span>
+            </div>
+          </>
+        )}
         <div className="flex justify-between border-t border-line pt-3 font-bold">
           <span>Total</span>
           <span>{formatLkr(o.totalLkr)}</span>

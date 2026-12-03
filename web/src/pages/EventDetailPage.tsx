@@ -23,6 +23,9 @@ export function EventDetailPage() {
 
   // How many of each ticket type the buyer wants: { ticketTypeId: quantity }.
   const [quantities, setQuantities] = useState<Record<string, number>>({})
+  // Optional promo code; the server checks it and calculates the discount.
+  const [promoCode, setPromoCode] = useState('')
+  const [showPromo, setShowPromo] = useState(false)
 
   const event = useQuery({
     queryKey: ['event', id],
@@ -41,6 +44,7 @@ export function EventDetailPage() {
           items: Object.entries(quantities)
             .filter(([, q]) => q > 0)
             .map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
+          promoCode: promoCode.trim() || null,
         },
       }),
     onSuccess: (order) => {
@@ -125,6 +129,27 @@ export function EventDetailPage() {
             <span className="text-ink-muted">Total</span>
             <span className="font-display text-2xl font-extrabold">{formatLkr(totalPrice)}</span>
           </div>
+
+          {showPromo ? (
+            <div>
+              <label htmlFor="promo" className="mb-1.5 block text-sm font-medium">
+                Promo code
+              </label>
+              <input
+                id="promo"
+                className="input font-mono uppercase"
+                placeholder="e.g. VESAK25"
+                value={promoCode}
+                maxLength={30}
+                onChange={(ev) => setPromoCode(ev.target.value)}
+              />
+              <p className="mt-1 text-xs text-ink-subtle">The discount is applied when you reserve.</p>
+            </div>
+          ) : (
+            <button type="button" className="text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={() => setShowPromo(true)}>
+              Have a promo code?
+            </button>
+          )}
 
           {totalTickets > MAX_PER_ORDER && <Alert>You can buy at most {MAX_PER_ORDER} tickets per order.</Alert>}
           {reserve.isError && <Alert>{reserve.error instanceof ApiError ? reserve.error.allMessages : 'Something went wrong.'}</Alert>}

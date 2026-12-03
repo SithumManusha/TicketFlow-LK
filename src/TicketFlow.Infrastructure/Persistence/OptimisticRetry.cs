@@ -35,8 +35,13 @@ internal static class OptimisticRetry
             {
                 return await attempt();
             }
-            catch (DbUpdateConcurrencyException)
+            catch (Exception ex) when (ex is DbUpdateConcurrencyException || IsDeadlock(ex))
             {
+                // A DEADLOCK is the other way to "lose a race": a reservation retry locks the
+                // ticket_types row first and the promo_codes row second, while a first attempt's
+                // SaveChanges may update them in the opposite order. PostgreSQL notices, aborts ONE
+                // of the two transactions (nothing of it is saved) and the other goes on. For the
+                // loser this is exactly like a concurrency conflict: start again with fresh data.
                 logger.LogInformation(
                     "{Operation}: concurrency conflict on attempt {Attempt}/{MaxAttempts}; retrying with fresh data",
                     operation, attemptNumber, MaxAttempts);
@@ -54,5 +59,21 @@ internal static class OptimisticRetry
 
         logger.LogWarning("{Operation}: gave up after {MaxAttempts} attempts", operation, MaxAttempts);
         return onGiveUp();
+    }
+
+    /// <summary>True if PostgreSQL ended this transaction as a deadlock victim (SQLSTATE 40P01).</summary>
+    private static bool IsDeadlock(Exception ex)
+    {
+        // The PostgresException can be wrapped (DbUpdateException, or EF's "transient failure"
+        // InvalidOperationException), so look through all the inner exceptions.
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.DeadlockDetected })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

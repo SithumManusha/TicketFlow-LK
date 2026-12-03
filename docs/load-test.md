@@ -100,6 +100,10 @@ Two changes followed:
    order, so two multi-type orders can't deadlock). The losers now queue on the lock instead of
    spinning. The `xmin` check and the `CHECK (Sold + Held <= Capacity)` constraint still apply.
    New test: `OversellTests.Reserve_BigRush_90Buyers30Seats_EveryoneGetsAFinalAnswer_NoTooBusy`.
+   Side effect caught by the full test suite: with a promo code, a locked retry (ticket type,
+   then promo code) and a first attempt (EF may update them the other way round) can deadlock.
+   PostgreSQL aborts one of them; `OptimisticRetry` now treats a deadlock (SQLSTATE 40P01) like
+   a lost race and retries it.
 2. **Connection pool capped at 80** in `docker-compose.prod.yml`. Waiting for a lock holds a
    database connection; PostgreSQL allows 100 by default. Without a cap a big rush can get
    "sorry, too many clients already". With it, extra requests wait for a free connection.

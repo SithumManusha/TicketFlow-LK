@@ -23,4 +23,7 @@ public sealed class EmailOptions
 
     /// <summary>Public base URL of the API, used to build links inside emails (e.g. the confirm-email link).</summary>
     public string ApiBaseUrl { get; set; } = "http://localhost:5107";
+
+    /// <summary>Public base URL of the React app, for links to pages (e.g. "pay for your waitlist offer").</summary>
+    public string WebBaseUrl { get; set; } = "http://localhost:5173";
 }

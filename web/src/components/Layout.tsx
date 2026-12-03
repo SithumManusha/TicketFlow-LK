@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth'
 import { Logo } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
 import { useToast } from './ui/toast'
+import { WaitlistOfferBanner } from './Waitlist'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-2 text-sm font-semibold transition ${
@@ -49,6 +50,9 @@ export function Layout() {
                 </NavLink>
                 <NavLink to="/my/orders" className={linkClass}>
                   Orders
+                </NavLink>
+                <NavLink to="/my/waitlist" className={linkClass}>
+                  Waitlist
                 </NavLink>
               </>
             )}
@@ -99,6 +103,7 @@ export function Layout() {
       </header>
 
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 md:pb-12 md:pt-8">
+        {user && <WaitlistOfferBanner />}
         <Outlet />
       </main>
 

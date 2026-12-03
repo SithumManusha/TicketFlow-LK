@@ -130,6 +130,10 @@ public sealed class RecordingBackgroundJobs : IBackgroundJobs
     public System.Collections.Concurrent.ConcurrentBag<Guid> TicketEmailsQueued { get; } = new();
 
     public void EnqueueTicketEmail(Guid orderId) => TicketEmailsQueued.Add(orderId);
+
+    public System.Collections.Concurrent.ConcurrentBag<Guid> WaitlistRunsQueued { get; } = new();
+
+    public void EnqueueWaitlist(Guid ticketTypeId) => WaitlistRunsQueued.Add(ticketTypeId);
 }
 
 /// <summary>

@@ -93,6 +93,7 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerReportService, OrganizerReportService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<TicketFlow.Application.Promotions.IPromoCodeService, Promotions.PromoCodeService>();
+        services.AddScoped<TicketFlow.Application.Waitlist.IWaitlistService, Waitlist.WaitlistService>();
 
         // Payments: Stripe settings ("Stripe" section; keys only in user-secrets / env vars).
         // Singleton: the Stripe client is thread-safe and reuses HTTP connections.

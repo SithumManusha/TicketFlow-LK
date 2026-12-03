@@ -31,6 +31,7 @@ public static class BackgroundJobsSetup
         services.AddScoped<SendTicketEmailJob>();
         services.AddScoped<EventReminderJob>();
         services.AddScoped<SendMissingTicketEmailsJob>();
+        services.AddScoped<ProcessWaitlistJob>();
         services.AddSingleton<TicketPdfGenerator>();
 
         if (!IsEnabled(configuration))
@@ -77,6 +78,9 @@ public sealed class HangfireBackgroundJobs : IBackgroundJobs
     // worker runs it. CancellationToken.None is replaced by Hangfire's own token at run time.
     public void EnqueueTicketEmail(Guid orderId) =>
         _client.Enqueue<SendTicketEmailJob>(job => job.RunAsync(orderId, CancellationToken.None));
+
+    public void EnqueueWaitlist(Guid ticketTypeId) =>
+        _client.Enqueue<ProcessWaitlistJob>(job => job.RunAsync(ticketTypeId, CancellationToken.None));
 }
 
 /// <summary>Used when Hangfire is disabled: just logs. (Tests replace it with a recording fake.)</summary>
@@ -91,4 +95,7 @@ public sealed class LoggingOnlyBackgroundJobs : IBackgroundJobs
 
     public void EnqueueTicketEmail(Guid orderId) =>
         _logger.LogInformation("Hangfire disabled: tickets email for order {OrderId} not queued", orderId);
+
+    public void EnqueueWaitlist(Guid ticketTypeId) =>
+        _logger.LogInformation("Hangfire disabled: waitlist run for ticket type {TicketTypeId} not queued", ticketTypeId);
 }

@@ -54,6 +54,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<CheckIn> CheckIns => Set<CheckIn>();
     public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
 
+    /// <summary>The "waitlist_entries" table: people queueing for sold-out ticket types.</summary>
+    public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Must run first: it configures all the Identity tables.

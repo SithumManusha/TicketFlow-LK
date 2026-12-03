@@ -25,6 +25,7 @@ using TicketFlow.Infrastructure.Storage;
 using TicketFlow.Infrastructure.Tickets;
 using TicketFlow.Application.Tickets;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Caching;
 
 namespace TicketFlow.Infrastructure;
 
@@ -43,7 +44,11 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("Connection string 'Default' is not configured.");
 
         // Register AppDbContext to use PostgreSQL. A new context is created per HTTP request.
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddCaching(configuration);
+        services.AddDbContext<AppDbContext>((sp, options) => options
+            .UseNpgsql(connectionString)
+            // Bumps the catalog cache version whenever an event/ticket type/category is saved.
+            .AddInterceptors(sp.GetRequiredService<Caching.CatalogChangeInterceptor>()));
 
         // ASP.NET Core Identity: user + role management, password hashing, lockout.
         // AddIdentityCore (not AddIdentity) because we use JWTs, not cookies.
@@ -89,7 +94,16 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerService, OrganizerService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IOrganizerEventService, OrganizerEventService>();
-        services.AddScoped<IEventCatalogService, EventCatalogService>();
+        // The public catalogue: the real service, wrapped by the cache when caching is on.
+        services.AddScoped<EventCatalogService>();
+        if (configuration.GetValue("Caching:Enabled", true))
+        {
+            services.AddScoped<IEventCatalogService, Caching.CachedEventCatalogService>();
+        }
+        else
+        {
+            services.AddScoped<IEventCatalogService>(sp => sp.GetRequiredService<EventCatalogService>());
+        }
         services.AddScoped<IOrganizerReportService, OrganizerReportService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<TicketFlow.Application.Promotions.IPromoCodeService, Promotions.PromoCodeService>();

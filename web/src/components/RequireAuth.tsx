@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
 import type { Role } from '../api/types'
 import { useAuth } from '../auth/useAuth'
@@ -11,9 +12,10 @@ import { useAuth } from '../auth/useAuth'
 export function RequireAuth({ children, roles }: { children: ReactNode; roles?: Role[] }) {
   const { user, loading, hasRole } = useAuth()
   const location = useLocation()
+  const { t } = useTranslation()
 
   if (loading) {
-    return <p className="p-8 text-center text-ink-subtle">Loading…</p>
+    return <p className="p-8 text-center text-ink-subtle">{t('common.loading')}</p>
   }
 
   if (!user) {
@@ -23,8 +25,8 @@ export function RequireAuth({ children, roles }: { children: ReactNode; roles?: 
   if (roles && !hasRole(...roles)) {
     return (
       <div className="mx-auto max-w-lg p-8 text-center">
-        <h1 className="text-xl font-bold">Not allowed</h1>
-        <p className="mt-2 text-ink-muted">This page needs the {roles.join(' or ')} role.</p>
+        <h1 className="text-xl font-bold">{t('auth.notAllowed')}</h1>
+        <p className="mt-2 text-ink-muted">{t('auth.needsRole', { roles: roles.map((r) => t(`roles.${r}`)).join(' / ') })}</p>
       </div>
     )
   }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import type { Order } from '../api/types'
@@ -16,6 +17,7 @@ const GIVE_UP_AFTER_MS = 30_000
  */
 export function CheckoutSuccessPage() {
   const orderId = useSearchParams()[0].get('orderId')
+  const { t } = useTranslation()
 
   // Flips to true after 30 s: then we stop polling and show "still waiting".
   const [gaveUp, setGaveUp] = useState(false)
@@ -40,25 +42,25 @@ export function CheckoutSuccessPage() {
 
   return (
     <div className="mx-auto max-w-lg text-center">
-      <PageTitle>Thank you!</PageTitle>
+      <PageTitle>{t('checkoutResult.thanks')}</PageTitle>
       <div className="card space-y-4 p-6">
-        {!orderId && <Alert>Missing order id.</Alert>}
+        {!orderId && <Alert>{t('checkoutResult.missingId')}</Alert>}
         {status === 'Paid' && (
           <>
-            <Alert kind="success">Payment confirmed. Your tickets are ready and on their way to your email.</Alert>
+            <Alert kind="success">{t('checkoutResult.confirmed')}</Alert>
             <Link to="/my/tickets" className="btn-primary">
-              View my tickets
+              {t('checkoutResult.viewTickets')}
             </Link>
           </>
         )}
-        {status === 'Pending' && !timedOut && <Spinner label="Confirming your payment…" />}
+        {status === 'Pending' && !timedOut && <Spinner label={t('checkoutResult.confirming')} />}
         {timedOut && (
           <Alert kind="info">
-            We haven't received the payment confirmation yet. It can take a minute: check <Link className="underline" to="/my/orders">My orders</Link>.
+            <Trans i18nKey="checkoutResult.notYet" components={{ link: <Link className="underline" to="/my/orders" /> }} />
           </Alert>
         )}
-        {status === 'Refunded' && <Alert>Sorry, the seats sold out before your payment finished. Your payment has been refunded.</Alert>}
-        {(status === 'Cancelled' || status === 'Expired') && <Alert>This order is {status.toLowerCase()}.</Alert>}
+        {status === 'Refunded' && <Alert>{t('checkoutResult.refunded')}</Alert>}
+        {(status === 'Cancelled' || status === 'Expired') && <Alert>{t('checkout.orderIs', { status: t(`status.${status}`) })}</Alert>}
       </div>
     </div>
   )
@@ -68,6 +70,7 @@ export function CheckoutSuccessPage() {
 export function CheckoutCancelPage() {
   const orderId = useSearchParams()[0].get('orderId')
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
   const order = useQuery({
     queryKey: ['order', orderId],
@@ -82,23 +85,23 @@ export function CheckoutCancelPage() {
 
   return (
     <div className="mx-auto max-w-lg text-center">
-      <PageTitle>Payment not completed</PageTitle>
+      <PageTitle>{t('checkoutResult.notCompleted')}</PageTitle>
       <div className="card space-y-4 p-6">
         {order.data?.status === 'Pending' ? (
           <>
-            <p>Your seats are still held until {formatDateTime(order.data.expiresAt)}.</p>
+            <p>{t('checkoutResult.stillHeld', { time: formatDateTime(order.data.expiresAt) })}</p>
             <div className="flex justify-center gap-2">
               <Link to={`/orders/${orderId}/pay`} className="btn-primary">
-                Try paying again
+                {t('checkoutResult.payAgain')}
               </Link>
               <button type="button" className="btn-secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
-                Cancel order
+                {t('checkout.cancelOrder')}
               </button>
             </div>
           </>
         ) : (
           <Link to="/" className="btn-secondary">
-            Back to events
+            {t('common.backToEvents')}
           </Link>
         )}
       </div>

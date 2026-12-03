@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import type { WaitlistEntry } from '../api/types'
@@ -16,29 +17,30 @@ export function JoinWaitlist({ eventId, ticketTypeId, ticketTypeName }: { eventI
   const queryClient = useQueryClient()
   const toast = useToast()
   const mine = useMyWaitlist()
+  const { t } = useTranslation()
   const [quantity, setQuantity] = useState(1)
 
   const join = useMutation({
     mutationFn: () => api<WaitlistEntry>(`/api/events/${eventId}/waitlist`, { method: 'POST', body: { ticketTypeId, quantity } }),
     onSuccess: (entry) => {
-      toast.success(`You're #${entry.position} in line for ${ticketTypeName}. We'll email you if seats free up.`)
+      toast.success(t('waitlist.joined', { position: entry.position, ticketType: ticketTypeName }))
       queryClient.invalidateQueries({ queryKey: ['my-waitlist'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not join the waitlist.'),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('waitlist.joinFailed')),
   })
 
   const entry = mine.data?.find((w) => w.ticketTypeId === ticketTypeId && (w.status === 'Waiting' || w.status === 'Offered'))
   if (entry?.status === 'Waiting') {
     return (
       <Link to="/my/waitlist" className="rounded-lg bg-saffron-400/15 px-2.5 py-1.5 text-xs font-bold text-saffron-700 dark:text-saffron-300">
-        #{entry.position} in line
+        {t('waitlist.inLine', { position: entry.position })}
       </Link>
     )
   }
   if (entry?.status === 'Offered') {
     return (
       <Link to={`/orders/${entry.offerOrderId}/pay`} className="btn-primary px-3 py-1.5 text-xs">
-        Pay now
+        {t('waitlist.payNow')}
       </Link>
     )
   }
@@ -46,7 +48,7 @@ export function JoinWaitlist({ eventId, ticketTypeId, ticketTypeName }: { eventI
   return (
     <div className="flex items-center gap-1.5">
       <label className="sr-only" htmlFor={`wl-${ticketTypeId}`}>
-        Tickets wanted for {ticketTypeName}
+        {t('waitlist.ticketsWanted', { ticketType: ticketTypeName })}
       </label>
       <select id={`wl-${ticketTypeId}`} className="input h-9 w-14 px-2 py-0 text-sm" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>
         {[1, 2, 3, 4].map((n) => (
@@ -54,7 +56,7 @@ export function JoinWaitlist({ eventId, ticketTypeId, ticketTypeName }: { eventI
         ))}
       </select>
       <button type="button" className="btn-secondary h-9 whitespace-nowrap px-3 text-xs" disabled={join.isPending} onClick={() => join.mutate()}>
-        {join.isPending ? 'Joining…' : 'Join waitlist'}
+        {join.isPending ? t('waitlist.joining') : t('waitlist.join')}
       </button>
     </div>
   )
@@ -70,17 +72,18 @@ export function WaitlistOfferBanner() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const mine = useMyWaitlist()
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (!user) return
     const hub = createHub('/hubs/notifications', true)
     hub.on('WaitlistOffer', () => {
-      toast.success('Seats from the waitlist are held for you!')
+      toast.success(t('waitlist.offerToast'))
       queryClient.invalidateQueries({ queryKey: ['my-waitlist'] })
     })
     hub.start().catch(() => undefined) // optional: polling still finds the offer
     return () => void hub.stop()
-  }, [user, queryClient, toast])
+  }, [user, queryClient, toast, t])
 
   const offers = mine.data?.filter((w) => w.status === 'Offered') ?? []
   if (offers.length === 0) return null
@@ -95,6 +98,7 @@ export function WaitlistOfferBanner() {
 
 function OfferRow({ entry }: { entry: WaitlistEntry }) {
   const countdown = useCountdown(entry.offerExpiresAt)
+  const { t } = useTranslation()
   if (countdown?.done) return null
   return (
     <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/40 bg-brand-600/10 p-4">
@@ -102,11 +106,14 @@ function OfferRow({ entry }: { entry: WaitlistEntry }) {
         🎉
       </span>
       <p className="flex-1 text-sm text-ink">
-        <strong>Your waitlist seats are ready:</strong> {entry.quantity} × {entry.ticketTypeName} for <strong>{entry.eventTitle}</strong>. Pay within{' '}
-        <span className="font-mono font-bold tabular-nums">{countdown?.text}</span> or they go to the next person.
+        <Trans
+          i18nKey="waitlist.offerBanner"
+          values={{ quantity: entry.quantity, ticketType: entry.ticketTypeName, event: entry.eventTitle, time: countdown?.text ?? '' }}
+          components={{ strong: <strong />, time: <span className="font-mono font-bold tabular-nums" /> }}
+        />
       </p>
       <Link to={`/orders/${entry.offerOrderId}/pay`} className="btn-primary whitespace-nowrap">
-        Pay now
+        {t('waitlist.payNow')}
       </Link>
     </div>
   )

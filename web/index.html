@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -11,10 +11,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="description" content="TicketFlow LK - event tickets for Sri Lanka" />
     <title>TicketFlow LK</title>
-    <!-- Apply the saved/system dark mode before the page draws, so there is no white flash. -->
+    <!-- Apply the saved/system dark mode (and saved language) before the page draws, so there is no white flash. -->
     <script>
       try {
         var t = localStorage.getItem('ticketflow.theme')
+        var l = localStorage.getItem('ticketflow.lang')
+        if (l === 'si' || l === 'ta') document.documentElement.lang = l
         if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>

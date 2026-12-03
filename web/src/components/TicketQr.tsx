@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiBlob } from '../api/client'
 
 /**
@@ -8,6 +9,7 @@ import { apiBlob } from '../api/client'
  * with fetch (which can), turn it into a temporary "blob:" URL, and show that.
  */
 export function TicketQr({ ticketId, size = 180 }: { ticketId: string; size?: number }) {
+  const { t } = useTranslation()
   const qr = useQuery({
     queryKey: ['ticket-qr', ticketId],
     queryFn: async () => URL.createObjectURL(await apiBlob(`/api/me/tickets/${ticketId}/qr`)),
@@ -23,7 +25,7 @@ export function TicketQr({ ticketId, size = 180 }: { ticketId: string; size?: nu
     }
   }, [qr.data])
 
-  if (qr.isError) return <p className="text-sm text-rose-600">QR code unavailable</p>
+  if (qr.isError) return <p className="text-sm text-rose-600">{t('tickets.qrUnavailable')}</p>
   if (!qr.data) return <div style={{ width: size, height: size }} className="animate-pulse rounded bg-surface-muted" />
-  return <img src={qr.data} alt="Ticket QR code" width={size} height={size} className="rounded bg-surface" />
+  return <img src={qr.data} alt={t('tickets.qrAlt')} width={size} height={size} className="rounded bg-surface" />
 }

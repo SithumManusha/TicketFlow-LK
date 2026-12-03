@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 // ---------------------------------------------------------------- Button
 
@@ -119,11 +120,12 @@ export function Skeleton({ className = '' }: { className?: string }) {
   )
 }
 
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const { t } = useTranslation()
   return (
     <div role="status" className="flex items-center justify-center gap-3 py-12 text-ink-muted">
       <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-      {label}
+      {label ?? t('common.loading')}
     </div>
   )
 }
@@ -152,6 +154,7 @@ export function EmptyState({ icon = '🎟️', title, children, action }: { icon
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const { t } = useTranslation()
 
   useEffect(() => {
     const dialog = ref.current
@@ -173,7 +176,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
           <h2 id={titleId} className="text-xl font-bold">
             {title}
           </h2>
-          <button type="button" onClick={onClose} className="btn-ghost -mr-2 -mt-1 px-2 py-1" aria-label="Close">
+          <button type="button" onClick={onClose} className="btn-ghost -mr-2 -mt-1 px-2 py-1" aria-label={t('common.close')}>
             ✕
           </button>
         </div>

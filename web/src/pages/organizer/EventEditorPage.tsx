@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../../api/client'
 import type { Category, EventDetail, EventInput } from '../../api/types'
@@ -19,6 +20,7 @@ import { TicketTypesPanel } from './TicketTypesPanel'
 export function EventEditorPage() {
   const { id } = useParams()
   const isNew = !id
+  const { t } = useTranslation()
 
   const event = useQuery({
     queryKey: ['organizer-event', id],
@@ -27,15 +29,15 @@ export function EventEditorPage() {
   })
 
   if (!isNew && event.isLoading) return <Spinner />
-  if (!isNew && !event.data) return <Alert>Event not found.</Alert>
+  if (!isNew && !event.data) return <Alert>{t('eventDetail.notFound')}</Alert>
 
   return (
     <div className="space-y-6">
       <Link to="/organizer" className="text-sm font-semibold text-brand-700">
-        ← My events
+        ← {t('organizer.myEvents')}
       </Link>
       <div className="flex flex-wrap items-center gap-3">
-        <PageTitle>{isNew ? 'New event' : event.data!.title}</PageTitle>
+        <PageTitle>{isNew ? t('organizer.newEvent') : event.data!.title}</PageTitle>
         {event.data && <StatusBadge status={event.data.status} />}
       </div>
 
@@ -67,6 +69,7 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('/api/categories', { auth: false }) })
+  const { t } = useTranslation()
 
   const [form, setForm] = useState({
     categoryId: existing?.categoryId ?? 1,
@@ -87,7 +90,7 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
         : api<EventDetail>('/api/organizer/events', { method: 'POST', body })
     },
     onSuccess: (saved) => {
-      toast.success(existing ? 'Event saved.' : 'Draft created. Add ticket types, then publish.')
+      toast.success(existing ? t('organizer.eventSaved') : t('organizer.draftCreated'))
       queryClient.invalidateQueries({ queryKey: ['organizer-events'] })
       queryClient.setQueryData(['organizer-event', saved.id], saved)
       if (!existing) navigate(`/organizer/events/${saved.id}`, { replace: true })
@@ -127,20 +130,20 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
       )}
       {save.isSuccess && existing && (
         <div className="md:col-span-2">
-          <Alert kind="success">Saved.</Alert>
+          <Alert kind="success">{t('organizer.saved')}</Alert>
         </div>
       )}
 
       <div className="md:col-span-2">
-        <Field label="Title" value={form.title} onChange={set('title')} error={error?.fieldError('Title')} disabled={readOnly} />
+        <Field label={t('organizer.fieldTitle')} value={form.title} onChange={set('title')} error={error?.fieldError('Title')} disabled={readOnly} />
       </div>
       <label className="block md:col-span-2">
-        <span className="mb-1 block text-sm font-medium text-ink-muted">Description</span>
+        <span className="mb-1 block text-sm font-medium text-ink-muted">{t('organizer.description')}</span>
         <textarea className="input min-h-28" value={form.description} onChange={set('description')} disabled={readOnly} />
         {error?.fieldError('Description') && <span className="mt-1 block text-xs text-rose-600">{error.fieldError('Description')}</span>}
       </label>
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-ink-muted">Category</span>
+        <span className="mb-1 block text-sm font-medium text-ink-muted">{t('home.category')}</span>
         <select
           className="input"
           value={form.categoryId}
@@ -149,24 +152,24 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
         >
           {categories.data?.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {t(`categories.${c.name}`, { defaultValue: c.name })}
             </option>
           ))}
         </select>
         {error?.fieldError('CategoryId') && <span className="mt-1 block text-xs text-rose-600">{error.fieldError('CategoryId')}</span>}
       </label>
-      <Field label="City" value={form.city} onChange={set('city')} error={error?.fieldError('City')} disabled={readOnly} />
+      <Field label={t('home.city')} value={form.city} onChange={set('city')} error={error?.fieldError('City')} disabled={readOnly} />
       <div className="md:col-span-2">
-        <Field label="Venue" value={form.venue} onChange={set('venue')} error={error?.fieldError('Venue')} disabled={readOnly} />
+        <Field label={t('organizer.venue')} value={form.venue} onChange={set('venue')} error={error?.fieldError('Venue')} disabled={readOnly} />
       </div>
       {/* "required": an empty date can't even be read as a date by the API, so the browser asks first. */}
-      <Field label="Starts (your local time)" type="datetime-local" required value={form.startsAt} onChange={set('startsAt')} error={error?.fieldError('StartsAt')} disabled={readOnly} />
-      <Field label="Ends (your local time)" type="datetime-local" required value={form.endsAt} onChange={set('endsAt')} error={error?.fieldError('EndsAt')} disabled={readOnly} />
+      <Field label={t('organizer.starts')} type="datetime-local" required value={form.startsAt} onChange={set('startsAt')} error={error?.fieldError('StartsAt')} disabled={readOnly} />
+      <Field label={t('organizer.ends')} type="datetime-local" required value={form.endsAt} onChange={set('endsAt')} error={error?.fieldError('EndsAt')} disabled={readOnly} />
 
       {!readOnly && (
         <div className="md:col-span-2">
           <button type="submit" className="btn-primary" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : existing ? 'Save changes' : 'Create draft'}
+            {save.isPending ? t('common.saving') : existing ? t('organizer.saveChanges') : t('organizer.createDraft')}
           </button>
         </div>
       )}
@@ -178,43 +181,44 @@ function EventDetailsForm({ existing }: { existing?: EventDetail }) {
 function StatusPanel({ event }: { event: EventDetail }) {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { t } = useTranslation()
   const change = useMutation({
     mutationFn: (action: 'publish' | 'cancel') => api<EventDetail>(`/api/organizer/events/${event.id}/${action}`, { method: 'POST' }),
     onSuccess: (saved) => {
-      toast.success(saved.status === 'Published' ? 'Event published. It is now public.' : 'Event cancelled.')
+      toast.success(saved.status === 'Published' ? t('organizer.published') : t('organizer.cancelled'))
       queryClient.setQueryData(['organizer-event', event.id], saved)
       queryClient.invalidateQueries({ queryKey: ['organizer-events'] })
     },
   })
 
   if (event.status === 'Cancelled') {
-    return <Alert>This event is cancelled. It can no longer be edited.</Alert>
+    return <Alert>{t('organizer.isCancelled')}</Alert>
   }
 
   return (
     <div className="card flex flex-wrap items-center gap-3 p-4">
       {event.status === 'Draft' ? (
         <>
-          <p className="text-sm text-ink-muted">Drafts are only visible to you. Add at least one ticket type, then publish.</p>
+          <p className="text-sm text-ink-muted">{t('organizer.draftHint')}</p>
           <button type="button" className="btn-primary" onClick={() => change.mutate('publish')} disabled={change.isPending}>
-            Publish
+            {t('organizer.publish')}
           </button>
         </>
       ) : (
         <p className="text-sm text-ink-muted">
-          Published:{' '}
+          {t('organizer.publishedLabel')}{' '}
           <Link to={`/events/${event.id}`} className="font-semibold text-brand-700">
-            view public page
+            {t('organizer.viewPublic')}
           </Link>
         </p>
       )}
       <button
         type="button"
         className="btn-secondary ml-auto"
-        onClick={() => window.confirm('Cancel this event? This cannot be undone.') && change.mutate('cancel')}
+        onClick={() => window.confirm(t('organizer.confirmCancel')) && change.mutate('cancel')}
         disabled={change.isPending}
       >
-        Cancel event
+        {t('organizer.cancelEvent')}
       </button>
       {change.error instanceof ApiError && (
         <div className="w-full">

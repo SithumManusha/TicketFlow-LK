@@ -17,6 +17,7 @@ using TicketFlow.Application;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Infrastructure;
 using TicketFlow.Infrastructure.Identity;
+using TicketFlow.Api.LoadTest;
 using TicketFlow.Infrastructure.Persistence.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -222,6 +223,12 @@ try
     {
         await DevDataSeeder.SeedAsync(app.Services);
     }
+
+    // k6 load test users (only when ASPNETCORE_ENVIRONMENT=LoadTest, see docs/load-test.md).
+    if (app.Environment.IsLoadTest())
+    {
+        await app.SeedLoadTestDataAsync();
+    }
 }
 catch (Exception ex)
 {
@@ -290,6 +297,12 @@ app.MapControllers();
 
 // /health/live and /health/ready (no rate limiting, no login).
 app.MapTicketFlowHealthChecks();
+
+// Load test helpers: these endpoints exist ONLY in the LoadTest environment.
+if (app.Environment.IsLoadTest())
+{
+    app.MapLoadTestEndpoints();
+}
 
 // Live update endpoints (SignalR hubs).
 app.MapHub<EventsHub>("/hubs/events");

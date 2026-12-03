@@ -55,6 +55,28 @@ public class OversellTests
     }
 
     [Fact]
+    public async Task Reserve_BigRush_90Buyers30Seats_EveryoneGetsAFinalAnswer_NoTooBusy()
+    {
+        // The k6 spike test found that with hundreds of buyers on ONE ticket type, purely
+        // optimistic retries kept losing and many buyers got "too busy, try again" while
+        // seats were still left. Retries now lock the row and queue up instead, so every
+        // buyer gets a real answer: a seat, or "sold out".
+        var (eventId, ticketTypeId) = await _factory.CreatePublishedEventAsync(capacity: 30);
+        var buyers = await _factory.CreateUsersAsync(90); // stays under the test Postgres limit of 100 connections
+
+        var results = await RunInParallelAsync(buyers, _ => new ReserveRequest(new[] { new ReserveItem(ticketTypeId, 1) }));
+
+        results.Count(r => r.Succeeded).Should().Be(30);
+        var failures = results.Where(r => !r.Succeeded).ToList();
+        failures.Should().HaveCount(60).And.OnlyContain(r => r.ErrorType == ErrorType.Conflict);
+        failures.Should().NotContain(r => r.Errors[0].Contains("try again"), "retries queue on a row lock instead of giving up");
+
+        var row = await _factory.GetTicketTypeAsync(ticketTypeId);
+        (row.Sold + row.Held).Should().Be(30);
+        (await _factory.CountOrdersAsync(eventId)).Should().Be(30);
+    }
+
+    [Fact]
     public async Task Reserve_MixedQuantities_NeverExceedsCapacity()
     {
         // Arrange: 10 seats, 30 buyers who each want 1, 2 or 3 seats.

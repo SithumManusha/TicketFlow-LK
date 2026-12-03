@@ -87,3 +87,11 @@ explicitly (B), instead of raising the isolation level for every request.
 3. **Tests that prove it**: the Day 10 integration tests start a real Postgres in
    Docker (Testcontainers) and fire 50 parallel reservations at 5 seats, expecting
    exactly 5 to succeed.
+
+## Update: under a big rush (k6 spike test)
+
+The k6 spike test (500 buyers, 100 seats, [load-test.md](load-test.md)) showed that pure optimistic
+retries never oversell but leave many buyers with "too busy, try again" while seats are left. A
+reservation RETRY now locks the ticket_types rows with `SELECT ... FOR UPDATE` (in `Id` order) inside a
+transaction, so losers queue instead of losing again. The first attempt stays lock-free.
+

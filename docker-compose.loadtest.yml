@@ -1,0 +1,23 @@
+# Load test overlay for the production-like stack (see docs/load-test.md).
+# Use it ON TOP of docker-compose.prod.yml; load-tests/run.ps1 does all of this for you:
+#
+#   $env:LOADTEST_PASSWORD = "<random, made by run.ps1>"
+#   docker compose -f docker-compose.prod.yml -f docker-compose.loadtest.yml --env-file .env.prod up -d --build
+#
+# What changes compared with the normal prod stack:
+#   - ASPNETCORE_ENVIRONMENT=LoadTest: the API creates 500 confirmed test users and maps
+#     the /api/loadtest helper endpoints; the login rate limit is relaxed
+#     (appsettings.LoadTest.json), because all 500 users log in from this one machine.
+#   - SEED_DEMO=true: the 9 demo events, so the browse test has a realistic catalogue.
+#   - Caching__Enabled can be switched off with CACHING_ENABLED=false (Redis on vs off).
+# Everything else (Release build, PostgreSQL, Redis, Hangfire, OpenTelemetry) is the same.
+#
+# Do NOT use this overlay for a real deployment.
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: LoadTest
+      LoadTest__UserPassword: ${LOADTEST_PASSWORD:?run load-tests/run.ps1, or set LOADTEST_PASSWORD}
+      SEED_DEMO: "true"
+      Seed__OrganizerPassword: ${LOADTEST_PASSWORD}
+      Caching__Enabled: ${CACHING_ENABLED:-true}

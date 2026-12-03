@@ -48,7 +48,9 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      # Maximum Pool Size=80: stay below PostgreSQL's default limit of 100 connections. In a big
+      # rush extra requests wait for a free connection instead of failing (docs/load-test.md).
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Maximum Pool Size=80
       ConnectionStrings__Redis: redis:6379
       Caching__Enabled: ${CACHING_ENABLED:-true}
       # Traces + metrics to the dashboard below; set OTEL_ENDPOINT empty to switch off.

@@ -11,6 +11,7 @@ using TicketFlow.Domain.Enums;
 using TicketFlow.Domain.Exceptions;
 using TicketFlow.Infrastructure.Persistence;
 using TicketFlow.Infrastructure.Promotions;
+using TicketFlow.Infrastructure.Observability;
 using TicketFlow.Infrastructure.Realtime;
 
 namespace TicketFlow.Infrastructure.Bookings;
@@ -80,11 +81,20 @@ public sealed class BookingService : IBookingService
 
     public async Task<Result<OrderDto>> ReserveAsync(Guid userId, ReserveRequest request, CancellationToken cancellationToken = default)
     {
+        // A custom span: in the trace view this groups the SQL statements, retries and
+        // SignalR push of one reservation under the name "ReserveAsync".
+        using var activity = TicketFlowMetrics.ActivitySource.StartActivity("ReserveAsync");
+        activity?.SetTag("ticketflow.promo", !string.IsNullOrWhiteSpace(request.PromoCode));
+
         var validation = await _validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
+            activity?.SetTag("ticketflow.result", "invalid");
             return Result<OrderDto>.Invalid(validation);
         }
+
+        activity?.SetTag("ticketflow.items", request.Items.Count);
+        activity?.SetTag("ticketflow.quantity", request.Items.Sum(i => i.Quantity));
 
         var result = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Reserve for user {userId}",
@@ -100,6 +110,13 @@ public sealed class BookingService : IBookingService
         if (result.Succeeded)
         {
             await _seats.PublishAsync(request.Items.Select(i => i.TicketTypeId).Concat(_staleReleasedTicketTypes), cancellationToken);
+            TicketFlowMetrics.OrdersReserved.Add(1, TicketFlowMetrics.Tag("source", "checkout"));
+        }
+
+        activity?.SetTag("ticketflow.result", result.Succeeded ? "reserved" : result.ErrorType.ToString());
+        if (result.Succeeded)
+        {
+            activity?.SetTag("ticketflow.order_id", result.Value!.Id);
         }
 
         return result;
@@ -201,6 +218,7 @@ public sealed class BookingService : IBookingService
             }
             catch (SoldOutException ex)
             {
+                TicketFlowMetrics.ReserveSoldOut.Add(1);
                 // Nothing was saved yet; forget the partly-held entities.
                 _db.ChangeTracker.Clear();
                 return Result<OrderDto>.Failure(ErrorType.Conflict, ex.Message);
@@ -475,6 +493,7 @@ public sealed class BookingService : IBookingService
         if (result.Succeeded)
         {
             _jobs.EnqueueTicketEmail(orderId);
+            TicketFlowMetrics.PaymentsProcessed.Add(1, TicketFlowMetrics.Tag("outcome", "free"));
             _logger.LogInformation("Order {OrderId} was free (100% promo): confirmed without Stripe", orderId);
         }
 

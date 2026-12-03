@@ -10,6 +10,7 @@ using TicketFlow.Infrastructure.Jobs;
 using Microsoft.AspNetCore.HttpOverrides;
 using TicketFlow.Api.Health;
 using TicketFlow.Api.Middleware;
+using TicketFlow.Api.Observability;
 using TicketFlow.Api.Security;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
@@ -64,6 +65,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // Rate limiting (see Security/RateLimitingSetup.cs) and health checks (Health/HealthEndpoints.cs).
 builder.Services.AddTicketFlowRateLimiting(builder.Configuration);
 builder.Services.AddTicketFlowHealthChecks(builder.Configuration);
+
+// OpenTelemetry traces + metrics (see Observability/ObservabilitySetup.cs). Does nothing
+// unless an OTLP endpoint is configured, e.g. the Aspire Dashboard in docker-compose.yml.
+builder.Services.AddTicketFlowObservability(builder.Configuration);
 
 // HSTS: tells browsers "only ever use HTTPS for this site" for a year (production only).
 builder.Services.AddHsts(options =>

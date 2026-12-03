@@ -6,6 +6,7 @@ using TicketFlow.Application.CheckIns;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
+using TicketFlow.Infrastructure.Observability;
 using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure.CheckIns;
@@ -37,6 +38,17 @@ public sealed class CheckInService : ICheckInService
     }
 
     public async Task<CheckInResponse> CheckInAsync(Guid staffUserId, bool isAdmin, CheckInRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = await CheckInCoreAsync(staffUserId, isAdmin, request, cancellationToken);
+
+        // Metric for the dashboard: how many scans, split by result (Valid, AlreadyUsed, ...).
+        TicketFlowMetrics.CheckIns.Add(1,
+            TicketFlowMetrics.Tag("result", response.Result.ToString()),
+            TicketFlowMetrics.Tag("mode", "online"));
+        return response;
+    }
+
+    private async Task<CheckInResponse> CheckInCoreAsync(Guid staffUserId, bool isAdmin, CheckInRequest request, CancellationToken cancellationToken)
     {
         // 1. Signature check: no database work for fakes.
         if (!_signer.TryVerify(request.QrPayload?.Trim(), out var ticketId))

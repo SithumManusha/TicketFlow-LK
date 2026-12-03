@@ -10,6 +10,7 @@ using TicketFlow.Domain.Entities;
 using TicketFlow.Domain.Enums;
 // Our domain also has an "Event" class (concerts etc.); here "Event" means a Stripe event.
 using Event = Stripe.Event;
+using TicketFlow.Infrastructure.Observability;
 using TicketFlow.Infrastructure.Persistence;
 using TicketFlow.Infrastructure.Promotions;
 using TicketFlow.Infrastructure.Realtime;
@@ -64,6 +65,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
     // Filled during one processing attempt, used AFTER the transaction commits.
     private readonly HashSet<Guid> _ticketTypesWithSeatChanges = new();
     private Guid? _paidOrderId;
+    private string? _paymentOutcome; // "paid" or "refunded", for the payments metric
 
     public StripeWebhookProcessor(
         AppDbContext db,
@@ -108,6 +110,11 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
             return WebhookOutcome.InvalidSignature;
         }
 
+        // A custom span so a webhook shows up as one named step in the trace view.
+        using var activity = TicketFlowMetrics.ActivitySource.StartActivity("StripeWebhook");
+        activity?.SetTag("stripe.event_id", stripeEvent.Id);
+        activity?.SetTag("stripe.event_type", stripeEvent.Type);
+
         // 2. Handle it exactly once, retrying if buyers are updating the same seats.
         var outcome = await OptimisticRetry.ExecuteAsync(
             _db, _logger, $"Stripe event {stripeEvent.Id}",
@@ -120,8 +127,14 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         //    queue the tickets email ("outbox-lite": we never queue work for a payment
         //    that might still roll back; SendMissingTicketEmailsJob covers a crash in
         //    the tiny gap between commit and queue).
+        activity?.SetTag("ticketflow.outcome", outcome.ToString());
         if (outcome == WebhookOutcome.Processed)
         {
+            if (_paymentOutcome is not null)
+            {
+                TicketFlowMetrics.PaymentsProcessed.Add(1, TicketFlowMetrics.Tag("outcome", _paymentOutcome));
+            }
+
             await _seats.PublishAsync(_ticketTypesWithSeatChanges, cancellationToken);
 
             if (_paidOrderId is { } paidOrderId)
@@ -138,6 +151,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         var now = DateTime.UtcNow;
         _ticketTypesWithSeatChanges.Clear(); // a retried attempt starts from scratch
         _paidOrderId = null;
+        _paymentOutcome = null;
 
         // Everything below happens in ONE transaction (see class comment).
         // If we leave this method without CommitAsync, disposing it rolls everything back.
@@ -229,6 +243,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
 
             order.MarkPaid(paymentIntentId, now);
             OnOrderPaid(order, now);
+            _paymentOutcome = "paid";
             return WebhookOutcome.Processed;
         }
 
@@ -247,6 +262,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
             await PromoCodeUsage.ReclaimAsync(_db, order, cancellationToken); // its use was given back at cancel/expiry
             order.MarkPaid(paymentIntentId, now);
             OnOrderPaid(order, now);
+            _paymentOutcome = "paid";
             _logger.LogWarning("Late payment for {Status} order {OrderId}: seats were still free, so the order is now Paid", "previously " + order.Status, order.Id);
             return WebhookOutcome.Processed;
         }
@@ -256,6 +272,7 @@ public sealed class StripeWebhookProcessor : IPaymentWebhookProcessor
         // exception rolls back this transaction and Stripe retries the webhook later.
         await _payments.RefundPaymentAsync(paymentIntentId, "Seats were no longer available when the payment completed", cancellationToken);
         order.MarkRefunded(paymentIntentId, now);
+        _paymentOutcome = "refunded";
         _logger.LogWarning("Late payment for order {OrderId} could not be fulfilled (sold out); payment {PaymentIntentId} refunded", order.Id, paymentIntentId);
         return WebhookOutcome.Processed;
     }

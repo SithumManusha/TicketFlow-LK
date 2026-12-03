@@ -35,5 +35,18 @@ services:
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "6379:6379"
+
+  # Aspire Dashboard: shows the API's OpenTelemetry traces, metrics and logs.
+  # Open http://localhost:18888. The API sends data to port 4317 (OTLP over gRPC).
+  # Anonymous access is fine here: it only listens on this laptop, for development.
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    container_name: ticketflow-aspire
+    restart: unless-stopped
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "18888:18888" # dashboard web UI
+      - "4317:18889"  # OTLP receiver (gRPC)
 volumes:
   pgdata:

@@ -3,7 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Auth;
+using TicketFlow.Infrastructure.Persistence;
 using TicketFlow.IntegrationTests.Infrastructure;
 
 namespace TicketFlow.IntegrationTests.Auth;
@@ -75,6 +78,26 @@ public partial class AuthFlowTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login3!.AccessToken);
         (await client.PostAsJsonAsync("/api/auth/logout", new RefreshTokenRequest(login3.RefreshToken))).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await RefreshAsync(client, login3.RefreshToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ConfirmationLink_StillWorks_AfterTheApiRestarts()
+    {
+        var email = $"restart-{Guid.NewGuid():N}@test.lk";
+        (await _factory.CreateClient().PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Restart User")))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+        var link = WebUtility.HtmlDecode(HrefRegex().Match(_factory.Emails.To(email).Single().Html).Groups[1].Value);
+
+        // The signing key is in the database, not only on this machine's disk.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.DataProtectionKeys.CountAsync()).Should().BeGreaterThan(0);
+        }
+
+        // A second copy of the API on the same database accepts the link.
+        await using var restarted = _factory.WithWebHostBuilder(_ => { });
+        (await restarted.CreateClient().GetAsync(new Uri(link).PathAndQuery)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

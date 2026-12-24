@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -80,7 +81,11 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         // The token providers above sign tokens with ASP.NET Core Data Protection.
-        services.AddDataProtection();
+        // Keys live in the database: a free host wipes its disk on restart, and without the
+        // same keys every confirmation link already sent would stop working.
+        services.AddDataProtection()
+            .SetApplicationName("TicketFlow")
+            .PersistKeysToDbContext<AppDbContext>();
 
         // JWT settings from the "Jwt" config section (Key comes from user-secrets).
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));

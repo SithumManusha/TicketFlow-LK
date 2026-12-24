@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ namespace TicketFlow.Infrastructure.Persistence;
 /// It inherits from IdentityDbContext, which adds the ASP.NET Core Identity
 /// tables (AspNetUsers, AspNetRoles, AspNetUserRoles, ...). Keys are Guids.
 /// </summary>
-public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
     // The options (which database, connection string) are passed in by dependency injection.
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
@@ -56,6 +57,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
 
     /// <summary>The "waitlist_entries" table: people queueing for sold-out ticket types.</summary>
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+
+    /// <summary>Keys that sign email-confirmation links, so links still work after a restart.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

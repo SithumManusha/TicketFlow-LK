@@ -1,14 +1,11 @@
 # TicketFlow LK
 
-<!-- CI badge: replace <owner>/<repo> after pushing to GitHub -->
-[![CI](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
+[![CI](https://github.com/SithumManusha/TicketFlow-LK/actions/workflows/ci.yml/badge.svg)](https://github.com/SithumManusha/TicketFlow-LK/actions/workflows/ci.yml)
 
 Event ticketing for Sri Lanka: browse events, reserve seats (10-minute holds), pay with
 Stripe (test mode), get e-tickets with HMAC-signed QR codes by email, and scan them at the gate,
 even offline. Organizers manage events, promo codes and gate staff, and watch live sales and
 check-ins. The web app speaks English, සිංහල and தமிழ்.
-
-![Home](docs/screenshots/01-home.png)
 
 ## Features
 
@@ -42,16 +39,6 @@ check-ins. The web app speaks English, සිංහල and தமிழ்.
 - **Idempotent Stripe webhooks**, Hangfire jobs (hold expiry, ticket emails, reminders, waitlist),
   rate limiting, health checks, security headers, JSON logs, secrets only from user-secrets /
   environment variables.
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Dark mode](docs/screenshots/02-home-dark.png) Dark mode | ![Event detail](docs/screenshots/03-event-detail.png) Event detail with live seats |
-| ![Wallet tickets](docs/screenshots/04-wallet-tickets.png) Wallet tickets | ![Waitlist offer](docs/screenshots/05-waitlist-offer.png) Waitlist offer with countdown |
-| ![Promo at checkout](docs/screenshots/06-promo-checkout.png) Promo code at checkout | ![Organizer dashboard](docs/screenshots/09-organizer-dashboard.png) Organizer dashboard |
-| ![Scanner online](docs/screenshots/07-scanner-online.png) Gate scanner, online | ![Scanner offline](docs/screenshots/08-scanner-offline.png) Gate scanner, offline queue |
-| ![Aspire trace](docs/screenshots/20-aspire-trace.png) A reservation trace in Aspire | ![Sinhala UI](docs/screenshots/22-sinhala-home.png) Sinhala UI |
 
 ## Architecture
 

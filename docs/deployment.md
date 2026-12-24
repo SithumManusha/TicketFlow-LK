@@ -47,6 +47,25 @@ Order of startup: `db` (healthy) → `migrate` (must exit 0) → `api` → `web`
 Whatever you choose: HTTPS is terminated by the platform, so set
 `Security__TrustForwardedHeaders=true` on the API (only when it really sits behind that proxy).
 
+## Step by step: Render + Neon (free)
+
+`render.yaml` describes the website (static site) and the API (Docker). The database is on Neon,
+because Render's free PostgreSQL expires after 30 days.
+
+1. Neon: create a project (PostgreSQL 16, Singapore) and copy its connection string (`postgresql://...`).
+2. Render: **New > Blueprint**, pick this repo, and fill in the values it asks for:
+   - `DATABASE_URL`: the Neon connection string.
+   - `Seed__AdminEmail`, `Seed__AdminPassword`, `Seed__OrganizerPassword`: logins you choose
+     (8+ characters, upper and lower case, a digit).
+   - `Email__*` and `Stripe__*`: may be left empty at first. Without email nobody can confirm a new account;
+     without Stripe, checkout answers 503.
+3. The site is at https://ticketflow-lk.onrender.com and the API at https://ticketflow-lk-api.onrender.com.
+   If Render gives a service another name, change the URLs in `render.yaml` to match.
+
+Limits of the free plan: the API sleeps after 15 idle minutes (the next visit takes about a minute, and
+background jobs pause meanwhile), uploaded images are lost on restart (demo covers are put back), and SMTP
+ports 25, 465 and 587 are blocked, so use an email provider that offers port 2525.
+
 ## Step by step: Azure (Azure for Students)
 
 Nothing here has been created yet. You need an Azure account (https://azure.microsoft.com/free/students),

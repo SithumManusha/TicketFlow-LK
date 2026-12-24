@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -173,7 +174,8 @@ public static class DevDataSeeder
             logger.LogInformation("Seeded {Count} demo events", added);
         }
 
-        // 3. Demo cover pictures for events that don't have one yet.
+        // 3. Demo cover pictures for events that don't have one yet, or whose file is gone
+        //    (free hosts wipe the disk on every restart).
         await AttachCoversAsync(provider, db, organizer.Id, logger);
     }
 
@@ -190,10 +192,14 @@ public static class DevDataSeeder
             return;
         }
 
-        var withoutImage = await db.Events
-            .Where(e => e.OrganizerId == organizerId && e.ImageUrl == null)
-            .Select(e => new { e.Id, e.Title })
-            .ToListAsync();
+        var webRoot = provider.GetRequiredService<IWebHostEnvironment>().WebRootPath;
+        var withoutImage = (await db.Events
+                .Where(e => e.OrganizerId == organizerId)
+                .Select(e => new { e.Id, e.Title, e.ImageUrl })
+                .ToListAsync())
+            .Where(e => e.ImageUrl == null
+                || (webRoot != null && !File.Exists(Path.Combine(webRoot, e.ImageUrl.TrimStart('/')))))
+            .ToList();
 
         var events = provider.GetRequiredService<TicketFlow.Application.Events.IOrganizerEventService>();
         foreach (var evt in withoutImage)

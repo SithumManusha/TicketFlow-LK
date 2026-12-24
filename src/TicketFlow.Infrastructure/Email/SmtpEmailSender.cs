@@ -40,7 +40,16 @@ public sealed class SmtpEmailSender : IEmailSender
         // 2. Connect, send, disconnect. "Auto" uses TLS only if the server offers it
         //    (Mailpit does not, which is fine for local development).
         using var client = new SmtpClient();
-        await client.ConnectAsync(_options.Host, _options.Port, SecureSocketOptions.Auto, cancellationToken);
+        // With a login, insist on TLS so the password is never sent in plain text.
+        var username = _options.Username;
+        var hasLogin = !string.IsNullOrWhiteSpace(username);
+        var security = hasLogin && _options.Port != 465 ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
+        await client.ConnectAsync(_options.Host, _options.Port, security, cancellationToken);
+        if (hasLogin)
+        {
+            await client.AuthenticateAsync(username!, _options.Password ?? string.Empty, cancellationToken);
+        }
+
         await client.SendAsync(message, cancellationToken);
         await client.DisconnectAsync(quit: true, cancellationToken);
     }

@@ -1,12 +1,14 @@
 # syntax=docker/dockerfile:1
 # TicketFlow API image. Build from the REPO ROOT (the build needs several projects):
-#   docker build -f src/TicketFlow.Api/Dockerfile -t ticketflow-api .
+#   docker build -f src/TicketFlow.Api/Dockerfile --target runtime -t ticketflow-api .
 #
 # Multi-stage build: the big SDK image (~800 MB) compiles the code, and only the
 # compiled output is copied into the small ASP.NET runtime image we actually run.
-# Two final targets:
-#   runtime  (default) -> the API
+# Three final targets:
+#   runtime            -> the API
 #   migrator           -> a one-off "EF migrations bundle" that updates the database schema
+#   hosted   (default) -> migrate, then run the API, for free hosts with no separate
+#                         release step (Render builds the last stage of a Dockerfile)
 
 # ---------------------------------------------------------------- build
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
@@ -79,3 +81,10 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD curl --fail --silent http://localhost:8080/health/live || exit 1
 
 ENTRYPOINT ["dotnet", "TicketFlow.Api.dll"]
+
+# ---------------------------------------------------------------- hosted (Render free tier)
+# One instance only, so migrating right before the start is safe here.
+FROM runtime AS hosted
+COPY --from=bundle /app/efbundle /app/efbundle
+COPY src/TicketFlow.Api/start-hosted.sh /app/start-hosted.sh
+ENTRYPOINT ["sh", "/app/start-hosted.sh"]

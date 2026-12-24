@@ -1,0 +1,69 @@
+# Render Blueprint: website + API on the free plan. Database: Neon. See docs/deployment.md.
+services:
+  - type: web
+    name: ticketflow-lk-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./src/TicketFlow.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        sync: false
+      - key: Jwt__Key
+        generateValue: true
+      - key: Qr__SigningKey
+        generateValue: true
+      - key: Security__TrustForwardedHeaders
+        value: "true"
+      - key: Cors__AllowedOrigins__0
+        value: https://ticketflow-lk.onrender.com
+      - key: SEED_DEMO
+        value: "true"
+      - key: Seed__AdminEmail
+        sync: false
+      - key: Seed__AdminPassword
+        sync: false
+      - key: Seed__OrganizerPassword
+        sync: false
+      - key: Email__ApiBaseUrl
+        value: https://ticketflow-lk-api.onrender.com
+      - key: Email__WebBaseUrl
+        value: https://ticketflow-lk.onrender.com
+      - key: Email__Port
+        value: "2525"
+      - key: Email__Host
+        sync: false
+      - key: Email__Username
+        sync: false
+      - key: Email__Password
+        sync: false
+      - key: Email__FromAddress
+        sync: false
+      - key: Stripe__SecretKey
+        sync: false
+      - key: Stripe__WebhookSecret
+        sync: false
+      - key: Stripe__SuccessUrl
+        value: https://ticketflow-lk.onrender.com/checkout/success?orderId={ORDER_ID}
+      - key: Stripe__CancelUrl
+        value: https://ticketflow-lk.onrender.com/checkout/cancel?orderId={ORDER_ID}
+
+  - type: web
+    name: ticketflow-lk
+    runtime: static
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: VITE_API_URL
+        value: https://ticketflow-lk-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

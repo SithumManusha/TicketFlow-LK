@@ -23,12 +23,15 @@ export function RegisterDonePage() {
         <p>
           <Trans i18nKey="registerDone.sent" values={{ email: email ?? t('registerDone.yourEmail') }} components={{ strong: <strong /> }} />
         </p>
-        <Alert kind="info">
-          {t('registerDone.mailpit')}{' '}
-          <a className="font-semibold underline" href="http://localhost:8025" target="_blank" rel="noreferrer">
-            http://localhost:8025
-          </a>
-        </Alert>
+        {/* Only for developers: the live site has no Mailpit. */}
+        {import.meta.env.DEV && (
+          <Alert kind="info">
+            {t('registerDone.mailpit')}{' '}
+            <a className="font-semibold underline" href="http://localhost:8025" target="_blank" rel="noreferrer">
+              http://localhost:8025
+            </a>
+          </Alert>
+        )}
         {email && (
           <button type="button" className="btn-secondary" onClick={resend} disabled={resent}>
             {resent ? t('registerDone.sentAgain') : t('registerDone.resend')}
